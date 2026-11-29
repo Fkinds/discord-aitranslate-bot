@@ -9,20 +9,29 @@ import { ollamaUrlFrom } from './ollama/ollama-host';
 export const LOG_LEVELS = ['error', 'warn', 'info', 'debug'] as const;
 export type LogLevel = (typeof LOG_LEVELS)[number];
 
+/** The values of RECOGNIZER, which hears speech on this machine; the first is the default. */
+export const RECOGNIZERS = ['whisper', 'sensevoice'] as const;
+export type RecognizerKind = (typeof RECOGNIZERS)[number];
+
 export type TranslatorConfig =
-  /** Without an API key, the SDK finds the credentials: a sign-in with `ant auth login`, or Workload Identity Federation. */
-  | { readonly kind: 'claude'; readonly apiKey: string | undefined; readonly modelsDir: string }
+  /**
+   * Without an API key, the SDK finds the credentials: a sign-in with `ant auth login`, or Workload Identity Federation.
+   * `recognizer`, from RECOGNIZER, hears speech on this machine, as with TranslateGemma.
+   */
+  | { readonly kind: 'claude'; readonly apiKey: string | undefined; readonly modelsDir: string; readonly recognizer: RecognizerKind }
   | { readonly kind: 'gemini'; readonly apiKey: string; readonly model: string }
   /**
    * `ollamaUrl` is where Ollama is, read from OLLAMA_HOST as Ollama reads it.
    * `glossaryFile`, from GLOSSARY_FILE, is the glossary TranslateGemma
    * translates the terms of as it says, an absolute path; none when unset.
+   * `recognizer`, from RECOGNIZER, hears speech on this machine.
    */
   | {
       readonly kind: 'translategemma';
       readonly ollamaUrl: string;
       readonly model: string;
       readonly modelsDir: string;
+      readonly recognizer: RecognizerKind;
       readonly glossaryFile?: string;
     }
   | { readonly kind: 'fake' };
@@ -71,11 +80,19 @@ type TranslatorKind = TranslatorConfig['kind'];
 /** The values of TRANSLATOR; the first is the default. */
 const TRANSLATORS: readonly TranslatorKind[] = ['claude', 'gemini', 'translategemma', 'fake'];
 
-/** The translators that hear speech with Whisper, which tells only the languages offered in the commands apart. */
-const HEARING_WITH_WHISPER: readonly TranslatorKind[] = ['claude', 'translategemma'];
+/**
+ * The translators that hear speech on this machine, with the recognizer
+ * RECOGNIZER names, and translate the text into only the languages offered in
+ * the commands.
+ */
+const HEARING_ON_THIS_MACHINE: readonly TranslatorKind[] = ['claude', 'translategemma'];
 
 function isTranslatorKind(value: string): value is TranslatorKind {
   return (TRANSLATORS as readonly string[]).includes(value);
+}
+
+function isRecognizerKind(value: string): value is RecognizerKind {
+  return (RECOGNIZERS as readonly string[]).includes(value);
 }
 
 /**
@@ -107,6 +124,9 @@ export function readConfig(env: Env, workingDir: string): Config {
   if (value('GLOSSARY_FILE') !== undefined && kind !== 'translategemma') {
     throw new ConfigError(`GLOSSARY_FILE works only with TRANSLATOR=translategemma, got TRANSLATOR=${kind}`);
   }
+  if (value('RECOGNIZER') !== undefined && !HEARING_ON_THIS_MACHINE.includes(kind)) {
+    throw new ConfigError(`RECOGNIZER works only with TRANSLATOR=${HEARING_ON_THIS_MACHINE.join(' or ')}, got TRANSLATOR=${kind}`);
+  }
 
   const apiKey = API_KEYS[kind];
   const required = ['DISCORD_BOT_TOKEN', 'DISCORD_CLIENT_ID', ...(apiKey === undefined ? [] : [apiKey])];
@@ -117,7 +137,7 @@ export function readConfig(env: Env, workingDir: string): Config {
 
   const defaultLanguages = languagesFrom(value('DEFAULT_TARGET_LANGUAGE') ?? 'ja');
   const untranslatable = defaultLanguages.languages.filter((language) => !translatesInto(language));
-  if (HEARING_WITH_WHISPER.includes(kind) && untranslatable.length > 0) {
+  if (HEARING_ON_THIS_MACHINE.includes(kind) && untranslatable.length > 0) {
     throw new ConfigError(
       `DEFAULT_TARGET_LANGUAGE: TRANSLATOR=${kind} does not translate into ${untranslatable.join(', ')}. ` +
         `Use the languages offered in the commands (${SUPPORTED_LANGUAGES.join(', ')}), or TRANSLATOR=gemini`
@@ -159,7 +179,12 @@ function translatorFrom(
 ): TranslatorConfig {
   switch (kind) {
     case 'claude':
-      return { kind, apiKey: value('ANTHROPIC_API_KEY'), modelsDir: modelsDirFrom(value, workingDir) };
+      return {
+        kind,
+        apiKey: value('ANTHROPIC_API_KEY'),
+        modelsDir: modelsDirFrom(value, workingDir),
+        recognizer: recognizerFrom(value),
+      };
     case 'gemini':
       return { kind, apiKey: value('GOOGLE_GEMINI_API_KEY')!, model: value('GEMINI_MODEL') ?? DEFAULT_GEMINI_MODEL };
     case 'translategemma': {
@@ -168,6 +193,7 @@ function translatorFrom(
         kind,
         ...translateGemmaFrom(value),
         modelsDir: modelsDirFrom(value, workingDir),
+        recognizer: recognizerFrom(value),
         ...(glossaryFile === undefined ? {} : { glossaryFile: path.resolve(workingDir, glossaryFile) }),
       };
     }
@@ -190,12 +216,22 @@ function modelsDirFrom(value: (name: string) => string | undefined, workingDir: 
   return path.resolve(workingDir, value('MODELS_DIR') ?? DEFAULT_MODELS_DIR);
 }
 
+function recognizerFrom(value: (name: string) => string | undefined): RecognizerKind {
+  const recognizer = value('RECOGNIZER') ?? RECOGNIZERS[0];
+  if (!isRecognizerKind(recognizer)) {
+    throw new ConfigError(`RECOGNIZER must be one of ${RECOGNIZERS.join(', ')}, got ${JSON.stringify(recognizer)}`);
+  }
+  return recognizer;
+}
+
 /** The settings for `pnpm models:download`, which needs no Discord or Gemini keys. */
 export interface ModelsConfig {
   /** An absolute path. */
   readonly modelsDir: string;
   /** With TRANSLATOR=translategemma, the model for Ollama to pull, and where Ollama is. */
   readonly translateGemma?: { readonly ollamaUrl: string; readonly model: string };
+  /** The recognizer RECOGNIZER names, whose model to download too. */
+  readonly recognizer: RecognizerKind;
   readonly logLevel: LogLevel;
 }
 
@@ -210,6 +246,7 @@ export function readModelsConfig(env: Env, workingDir: string): ModelsConfig {
   return {
     modelsDir: modelsDirFrom(value, workingDir),
     ...(value('TRANSLATOR') === 'translategemma' ? { translateGemma: translateGemmaFrom(value) } : {}),
+    recognizer: recognizerFrom(value),
     logLevel: logLevelFrom(value('LOG_LEVEL') ?? 'info'),
   };
 }

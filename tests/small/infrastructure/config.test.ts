@@ -24,10 +24,15 @@ describe('readConfig', () => {
     expect(config.logLevel).toBe('debug');
   });
 
-  it('falls back to the defaults: hearing speech on this machine, with the models in models/, and translating with Claude', () => {
+  it('falls back to the defaults: hearing speech with Whisper, with the models in models/, and translating with Claude', () => {
     const config = readConfig(REQUIRED, CWD);
 
-    expect(config.translator).toEqual({ kind: 'claude', apiKey: 'anthropic-key', modelsDir: '/srv/bot/models' });
+    expect(config.translator).toEqual({
+      kind: 'claude',
+      apiKey: 'anthropic-key',
+      modelsDir: '/srv/bot/models',
+      recognizer: 'whisper',
+    });
     expect(config.defaultLanguages.toString()).toBe('ja');
     expect(config.logLevel).toBe('info');
   });
@@ -35,7 +40,12 @@ describe('readConfig', () => {
   it('takes an empty variable as unset, as it always has', () => {
     const config = readConfig({ ...REQUIRED, TRANSLATOR: '', MODELS_DIR: '', DEFAULT_TARGET_LANGUAGE: '', LOG_LEVEL: '' }, CWD);
 
-    expect(config.translator).toEqual({ kind: 'claude', apiKey: 'anthropic-key', modelsDir: '/srv/bot/models' });
+    expect(config.translator).toEqual({
+      kind: 'claude',
+      apiKey: 'anthropic-key',
+      modelsDir: '/srv/bot/models',
+      recognizer: 'whisper',
+    });
     expect(readConfig({ ...REQUIRED, TRANSLATOR: 'gemini', GEMINI_MODEL: '' }, CWD).translator).toMatchObject({
       model: 'gemini-3.8-flash',
     });
@@ -55,7 +65,12 @@ describe('readConfig', () => {
   it('leaves Claude to the credentials its SDK finds when there is no Anthropic API key', () => {
     const { ANTHROPIC_API_KEY: _key, ...withoutKey } = REQUIRED;
 
-    expect(readConfig(withoutKey, CWD).translator).toEqual({ kind: 'claude', apiKey: undefined, modelsDir: '/srv/bot/models' });
+    expect(readConfig(withoutKey, CWD).translator).toEqual({
+      kind: 'claude',
+      apiKey: undefined,
+      modelsDir: '/srv/bot/models',
+      recognizer: 'whisper',
+    });
     expect(readConfig({ ...withoutKey, ANTHROPIC_API_KEY: '' }, CWD).translator).toMatchObject({ apiKey: undefined });
   });
 
@@ -73,6 +88,7 @@ describe('readConfig', () => {
       ollamaUrl: 'http://127.0.0.1:11434/',
       model: 'translategemma:12b',
       modelsDir: '/srv/bot/models',
+      recognizer: 'whisper',
     });
   });
 
@@ -97,6 +113,29 @@ describe('readConfig', () => {
   it.each(['claude', 'gemini', 'fake'])('refuses GLOSSARY_FILE with TRANSLATOR=%s at startup', (translator) => {
     expect(() => readConfig({ ...REQUIRED, TRANSLATOR: translator, GLOSSARY_FILE: 'glossaries/overwatch.tsv' }, CWD)).toThrow(
       new ConfigError(`GLOSSARY_FILE works only with TRANSLATOR=translategemma, got TRANSLATOR=${translator}`)
+    );
+  });
+
+  it.each([
+    ['claude', 'sensevoice'],
+    ['claude', 'whisper'],
+    ['translategemma', 'sensevoice'],
+    ['translategemma', ''],
+  ])('takes RECOGNIZER with TRANSLATOR=%s, %j', (translator, recognizer) => {
+    expect(readConfig({ ...REQUIRED, TRANSLATOR: translator, RECOGNIZER: recognizer }, CWD).translator).toMatchObject({
+      recognizer: recognizer || 'whisper',
+    });
+  });
+
+  it.each(['gemini', 'fake'])('refuses RECOGNIZER with TRANSLATOR=%s, which hears no speech on this machine, at startup', (translator) => {
+    expect(() => readConfig({ ...REQUIRED, TRANSLATOR: translator, RECOGNIZER: 'sensevoice' }, CWD)).toThrow(
+      new ConfigError(`RECOGNIZER works only with TRANSLATOR=claude or translategemma, got TRANSLATOR=${translator}`)
+    );
+  });
+
+  it('rejects an unknown recognizer at startup, rather than guessing', () => {
+    expect(() => readConfig({ ...REQUIRED, RECOGNIZER: 'SenseVoice' }, CWD)).toThrow(
+      new ConfigError('RECOGNIZER must be one of whisper, sensevoice, got "SenseVoice"')
     );
   });
 
@@ -197,7 +236,7 @@ describe('readConfig', () => {
 
 describe('readModelsConfig', () => {
   it('keeps the models in models/ under the working directory, needing no keys', () => {
-    expect(readModelsConfig({}, '/srv/bot')).toEqual({ modelsDir: '/srv/bot/models', logLevel: 'info' });
+    expect(readModelsConfig({}, '/srv/bot')).toEqual({ modelsDir: '/srv/bot/models', recognizer: 'whisper', logLevel: 'info' });
   });
 
   it.each([
@@ -215,6 +254,13 @@ describe('readModelsConfig', () => {
     });
     expect(readModelsConfig({ TRANSLATOR: 'claude', OLLAMA_HOST: ':11500' }, '/srv/bot').translateGemma).toBeUndefined();
     expect(() => readModelsConfig({ TRANSLATOR: 'translategemma', OLLAMA_HOST: 'tcp://x' }, '/srv/bot')).toThrow(ConfigError);
+  });
+
+  it('names the recognizer RECOGNIZER names, whose model to download too, rejecting an unknown one', () => {
+    expect(readModelsConfig({ RECOGNIZER: 'sensevoice' }, '/srv/bot').recognizer).toBe('sensevoice');
+    expect(() => readModelsConfig({ RECOGNIZER: 'parakeet' }, '/srv/bot')).toThrow(
+      new ConfigError('RECOGNIZER must be one of whisper, sensevoice, got "parakeet"')
+    );
   });
 
   it('reads the log level, rejecting one not listed in .env.example', () => {
