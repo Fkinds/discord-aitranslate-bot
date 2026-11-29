@@ -38,15 +38,16 @@ async function pullTranslateGemma(
  * Download the models for hearing speech on this machine into MODELS_DIR,
  * keeping the files already there and intact, and with
  * TRANSLATOR=translategemma, have Ollama pull TranslateGemma. With
- * --candidates, also the models of the recognizers `pnpm eval:speech` compares
- * with Whisper, which the bot does not use.
+ * RECOGNIZER=sensevoice or --candidates, also the models of the recognizers
+ * `pnpm eval:speech` compares with Whisper, SenseVoice among them.
  */
 async function downloadLocalModels(): Promise<void> {
   dotenv.config({ quiet: true });
   const config = readModelsConfig(process.env, process.cwd());
   const logger = createLogger(config.logLevel);
 
-  const files = process.argv.includes('--candidates') ? [...LOCAL_MODEL_FILES, ...CANDIDATE_MODEL_FILES] : LOCAL_MODEL_FILES;
+  const candidates = process.argv.includes('--candidates') || config.recognizer === 'sensevoice';
+  const files = candidates ? [...LOCAL_MODEL_FILES, ...CANDIDATE_MODEL_FILES] : LOCAL_MODEL_FILES;
   const total = files.reduce((sum, file) => sum + file.bytes, 0);
   logger.info(`Making sure the local models are in ${config.modelsDir} (${(total / 1_000_000_000).toFixed(1)} GB in all)`);
   await downloadModels(files, config.modelsDir, { logger });
