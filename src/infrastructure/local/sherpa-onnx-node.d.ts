@@ -1,7 +1,8 @@
 // Types for the parts of sherpa-onnx-node (https://github.com/k2-fsa/sherpa-onnx,
-// Apache-2.0) that the local speech recognizer uses. The package ships no type
+// Apache-2.0) that the bot uses: the local speech recognizer, and the resampler
+// that turns Discord's voice into speech. The package ships no type
 // declarations; these follow the JSDoc types in its types.js, vad.js and
-// non-streaming-asr.js at 2.0.1.
+// non-streaming-asr.js at 2.0.1, and resampler.js at 2.0.3.
 declare module 'sherpa-onnx-node' {
   export interface SileroVadModelConfig {
     readonly model: string;
@@ -91,5 +92,19 @@ declare module 'sherpa-onnx-node' {
     createStream(): OfflineStream;
     /** Recognize the speech in the stream without blocking the event loop. */
     decodeAsync(stream: OfflineStream): Promise<OfflineRecognizerResult>;
+  }
+
+  /**
+   * Changes the sample rate of audio, filtering out first, with a windowed
+   * sinc, the sound the lower rate cannot carry (Kaldi's LinearResample).
+   */
+  export class LinearResampler {
+    constructor(inputSampleRate: number, outputSampleRate: number);
+    /** Resample a chunk of audio; some of its end is held back for the next chunk. */
+    resample(samples: Float32Array): Float32Array;
+    /** Resample the last chunk of audio, along with what was held back. */
+    flush(samples: Float32Array): Float32Array;
+    /** Forget what was held back, to resample other audio. */
+    reset(): void;
   }
 }

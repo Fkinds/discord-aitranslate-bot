@@ -1,19 +1,25 @@
 import { describe, it, expect, beforeEach } from '@jest/globals';
 import { OpusEncoder } from '@discordjs/opus';
 import { type OpusDecoder, recordUtterance } from '../../../../src/infrastructure/discord/record-utterance';
+import { toSpeechAudio } from '../../../../src/infrastructure/discord/speech-conversion';
 import { FakeLogger } from '../../../support/fakes/fake-logger';
 
 async function* packetsOf(...packets: Buffer[]): AsyncGenerator<Buffer> {
   yield* packets;
 }
 
-/** Decodes a packet [n] into three stereo frames whose channels are n, so that each packet becomes one sample. */
+/** 10 ms of 48 kHz stereo frames whose channels are n × 1,000. */
+function decoded(n: number): Buffer {
+  const pcm = Buffer.alloc(480 * 4);
+  for (let offset = 0; offset < pcm.length; offset += 2) pcm.writeInt16LE(n * 1_000, offset);
+  return pcm;
+}
+
+/** Decodes a packet [n] into 10 ms of stereo frames whose channels are n × 1,000. */
 const fakeDecoder: OpusDecoder = {
   decode(packet) {
     if (packet[0] === 0xff) throw new Error('corrupted packet');
-    const pcm = Buffer.alloc(12);
-    for (let offset = 0; offset < 12; offset += 2) pcm.writeInt16LE(packet[0]!, offset);
-    return pcm;
+    return decoded(packet[0]!);
   },
 };
 
@@ -27,13 +33,13 @@ describe('recordUtterance', () => {
   it('decodes every packet and turns them into speech, in order', async () => {
     const speech = await recordUtterance(packetsOf(Buffer.from([1]), Buffer.from([2])), fakeDecoder, logger);
 
-    expect([...speech.pcm]).toEqual([1, 0, 2, 0]);
+    expect(speech.pcm).toEqual(toSpeechAudio(Buffer.concat([decoded(1), decoded(2)])).pcm);
   });
 
   it('skips a packet that cannot be decoded, and logs it', async () => {
     const speech = await recordUtterance(packetsOf(Buffer.from([1]), Buffer.from([0xff]), Buffer.from([3])), fakeDecoder, logger);
 
-    expect([...speech.pcm]).toEqual([1, 0, 3, 0]);
+    expect(speech.pcm).toEqual(toSpeechAudio(Buffer.concat([decoded(1), decoded(3)])).pcm);
     expect(logger.messages('error')).toEqual(['Failed to decode an Opus packet; skipping it']);
   });
 
