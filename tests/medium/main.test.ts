@@ -8,7 +8,7 @@ import { OllamaClient } from '../../src/infrastructure/ollama/ollama-client';
 import { readGlossary, requireClaude, requireTranslateGemma, translatorFor } from '../../src/main';
 import { FakeLogger } from '../support/fakes/fake-logger';
 import { HttpStub, type StubResponse } from '../support/http-stub';
-import { LOCAL_MODEL_TIMEOUT_MS, localModelsDir } from '../support/local-models';
+import { candidateModelsDir, LOCAL_MODEL_TIMEOUT_MS, localModelsDir } from '../support/local-models';
 
 /** What the Models API answers for the model the translations use. */
 const MODEL: StubResponse = { status: 200, body: { type: 'model', id: 'claude-haiku-5-5', display_name: 'Claude Haiku 5.5' } };
@@ -93,7 +93,7 @@ describe('requireClaude', () => {
   });
 });
 
-// Whisper with Claude, as main.ts builds it: the models from models/, the Anthropic API on localhost.
+// Whisper or SenseVoice with Claude, as main.ts builds it: the models from models/, the Anthropic API on localhost.
 describe('translatorFor, with TRANSLATOR=claude', () => {
   const empty = mkdtemp(path.join(tmpdir(), 'models-'));
   const savedBaseUrl = process.env.ANTHROPIC_BASE_URL;
@@ -152,6 +152,37 @@ describe('translatorFor, with TRANSLATOR=claude', () => {
       `The local models are missing from ${modelsDir}: silero-vad/silero_vad.onnx, whisper-large-v3-turbo/turbo-encoder.int8.onnx, ` +
         'whisper-large-v3-turbo/turbo-decoder.int8.onnx, whisper-large-v3-turbo/turbo-tokens.txt. ' +
         'Run pnpm models:download, or set MODELS_DIR to where they are'
+    );
+    expect(api.requests).toEqual([]);
+  });
+
+  it(
+    'loads SenseVoice with RECOGNIZER=sensevoice, naming it in the log as its license asks',
+    async () => {
+      api.respond(MODEL);
+      const logger = new FakeLogger();
+      const modelsDir = candidateModelsDir();
+
+      const translator = await translatorFor({ kind: 'claude', apiKey: 'key', modelsDir, recognizer: 'sensevoice' }, logger);
+
+      expect(translator).toBeInstanceOf(LocalTranslator);
+      expect(logger.entries).toContainEqual({
+        level: 'info',
+        message: 'Loading the local models',
+        meta: { modelsDir, recognizer: 'SenseVoiceSmall by FunAudioLLM' },
+      });
+    },
+    LOCAL_MODEL_TIMEOUT_MS
+  );
+
+  it('stops the bot at startup when the SenseVoice models are missing, needing no Whisper', async () => {
+    const modelsDir = await empty;
+
+    const loading = translatorFor({ kind: 'claude', apiKey: 'key', modelsDir, recognizer: 'sensevoice' }, new FakeLogger());
+
+    await expect(loading).rejects.toThrow(
+      `The local models are missing from ${modelsDir}: silero-vad/silero_vad.onnx, sensevoice-small-2024-07-17/model.int8.onnx, ` +
+        'sensevoice-small-2024-07-17/tokens.txt. Run pnpm models:download, or set MODELS_DIR to where they are'
     );
     expect(api.requests).toEqual([]);
   });

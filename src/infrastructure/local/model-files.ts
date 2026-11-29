@@ -90,7 +90,7 @@ export const SENSEVOICE_MODEL = {
 
 /**
  * The files of the recognizers compared with Whisper by `pnpm eval:speech`,
- * which `pnpm models:download --candidates` downloads too. The bot uses none
- * of them.
+ * which `pnpm models:download --candidates` downloads too, as it does with
+ * RECOGNIZER=sensevoice. The bot uses SenseVoice with RECOGNIZER=sensevoice.
  */
 export const CANDIDATE_MODEL_FILES: readonly ModelFile[] = Object.freeze(Object.values(SENSEVOICE_MODEL));
