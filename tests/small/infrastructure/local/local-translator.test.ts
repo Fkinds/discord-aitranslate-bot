@@ -130,6 +130,23 @@ describe('LocalTranslator', () => {
     expect(textTranslator.requests).toEqual([{ from: 'ko', into: ['ja'] }]);
   });
 
+  it('takes kanji alone SenseVoice heard as Chinese for Japanese in a pair with it, and translates it from Japanese', async () => {
+    recognizer.heard = heardAs('了解', 'zh');
+
+    const translation = await translator.translate(SPEECH, JA_KO);
+
+    expect(translation.spokenLanguage).toBe(JA);
+    expect(textTranslator.requests).toEqual([{ from: 'ja', into: ['ko'] }]);
+  });
+
+  it('keeps the language heard for kanji alone with one language, in which anything may be said', async () => {
+    recognizer.heard = heardAs('你好', 'zh');
+
+    await translator.translate(SPEECH, TranslationLanguages.of(KO));
+
+    expect(textTranslator.requests).toEqual([{ from: 'zh', into: ['ko'] }]);
+  });
+
   it('translates nothing when no speech was heard', async () => {
     expect(await translator.translate(SPEECH, JA_KO)).toEqual({ original: '', spokenLanguage: null, translations: [] });
     expect(textTranslator.requests).toEqual([]);

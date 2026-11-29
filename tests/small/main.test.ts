@@ -23,7 +23,7 @@ describe('translatorFor', () => {
 
 describe('startNoticeFor', () => {
   it('says that what is said is transcribed on the machine the bot runs on, and the text goes to Claude', () => {
-    expect(startNoticeFor({ kind: 'claude', apiKey: 'key', modelsDir: '/srv/bot/models' })).toBe(
+    expect(startNoticeFor({ kind: 'claude', apiKey: 'key', modelsDir: '/srv/bot/models', recognizer: 'whisper' })).toBe(
       "What is said there is transcribed on the bot's own machine, and the text is sent to Anthropic's Claude to be translated."
     );
   });
@@ -35,7 +35,9 @@ describe('startNoticeFor', () => {
   it.each(['http://127.0.0.1:11434/', 'http://localhost:11434/', 'http://[::1]:11434/'])(
     'says that nothing leaves the machine with TranslateGemma on Ollama at %s',
     (ollamaUrl) => {
-      expect(startNoticeFor({ kind: 'translategemma', ollamaUrl, model: 'translategemma:12b', modelsDir: '/srv/bot/models' })).toBe(
+      const config = { kind: 'translategemma' as const, ollamaUrl, model: 'translategemma:12b', modelsDir: '/srv/bot/models' };
+
+      expect(startNoticeFor({ ...config, recognizer: 'whisper' })).toBe(
         "What is said there is transcribed and translated on the bot's own machine, and sent nowhere."
       );
     }
@@ -47,6 +49,7 @@ describe('startNoticeFor', () => {
       ollamaUrl: 'http://gpu-box:11434/',
       model: 'translategemma:12b',
       modelsDir: '/srv/bot/models',
+      recognizer: 'whisper',
     });
 
     expect(notice).toBe(

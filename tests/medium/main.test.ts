@@ -120,7 +120,7 @@ describe('translatorFor, with TRANSLATOR=claude', () => {
       api.respond(MODEL);
       const logger = new FakeLogger();
 
-      const translator = await translatorFor({ kind: 'claude', apiKey: 'key', modelsDir: localModelsDir() }, logger);
+      const translator = await translatorFor({ kind: 'claude', apiKey: 'key', modelsDir: localModelsDir(), recognizer: 'whisper' }, logger);
 
       expect(translator).toBeInstanceOf(LocalTranslator);
       expect(logger.messages('info')).toEqual([
@@ -137,7 +137,7 @@ describe('translatorFor, with TRANSLATOR=claude', () => {
     api.respond(failure(404, 'not_found_error'));
     const logger = new FakeLogger();
 
-    const loading = translatorFor({ kind: 'claude', apiKey: 'key', modelsDir: localModelsDir() }, logger);
+    const loading = translatorFor({ kind: 'claude', apiKey: 'key', modelsDir: localModelsDir(), recognizer: 'whisper' }, logger);
 
     await expect(loading).rejects.toThrow('Claude cannot be called: HTTP 404 (not_found_error)');
     expect(logger.messages('info')).not.toContain('Loading the local models');
@@ -146,7 +146,7 @@ describe('translatorFor, with TRANSLATOR=claude', () => {
   it('stops the bot at startup when the speech models are missing, without asking Claude', async () => {
     const modelsDir = await empty;
 
-    const loading = translatorFor({ kind: 'claude', apiKey: 'key', modelsDir }, new FakeLogger());
+    const loading = translatorFor({ kind: 'claude', apiKey: 'key', modelsDir, recognizer: 'whisper' }, new FakeLogger());
 
     await expect(loading).rejects.toThrow(
       `The local models are missing from ${modelsDir}: silero-vad/silero_vad.onnx, whisper-large-v3-turbo/turbo-encoder.int8.onnx, ` +
@@ -237,7 +237,13 @@ describe('requireTranslateGemma', () => {
 describe('translatorFor, with TRANSLATOR=translategemma', () => {
   const empty = mkdtemp(path.join(tmpdir(), 'models-'));
   let ollama: HttpStub;
-  const config = (modelsDir: string) => ({ kind: 'translategemma' as const, ollamaUrl: `${ollama.url}/`, model: TRANSLATEGEMMA, modelsDir });
+  const config = (modelsDir: string) => ({
+    kind: 'translategemma' as const,
+    ollamaUrl: `${ollama.url}/`,
+    model: TRANSLATEGEMMA,
+    modelsDir,
+    recognizer: 'whisper' as const,
+  });
 
   beforeEach(async () => {
     ollama = await HttpStub.start();

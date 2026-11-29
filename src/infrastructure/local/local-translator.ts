@@ -9,26 +9,28 @@ import {
   type SpeechTranslation,
   type Translator,
 } from '../../usecases/ports/translator';
-import { languageByScript } from './language-by-script';
+import { languageByScript, languageOfPairByScript } from './language-by-script';
 import { translatesInto } from './languages';
 import { SerialQueue } from './serial-queue';
 import type { TextTranslator, TranslatedText } from './text-translator';
 import { languageHeard, spokenLanguageAmong, type SpeechRecognizer } from './whisper-recognizer';
 
 /**
- * Hears speech on this machine, then has it translated: Whisper hears what was
- * said and in which language, then the text translator (Claude) translates it
- * from that language into each of the session's languages that it is to be
- * posted in. It translates into no other, not even into the language that was
- * spoken.
+ * Hears speech on this machine, then has it translated: the recognizer
+ * (Whisper or SenseVoice) hears what was said and in which language, then the
+ * text translator (Claude or TranslateGemma) translates it from that language
+ * into each of the session's languages that it is to be posted in. It
+ * translates into no other, not even into the language that was spoken.
  *
  * With a pair of languages, Whisper tells what was said between the two of
  * them alone, so that a short utterance is not taken for a third language;
  * with one language, anything may be said, in any language. The letters of
  * what was heard then correct the language, where they tell Japanese and
- * Korean apart (languageByScript).
+ * Korean apart (languageByScript). With a pair, a language heard that is
+ * neither of the two is then taken for the one of them its letters are in
+ * (languageOfPairByScript), as SenseVoice cannot be told the two.
  *
- * Whisper hears one utterance at a time, and the text translator translates
+ * The recognizer hears one utterance at a time, and the text translator translates
  * one at a time, each in the order they came, so that the next utterance is
  * heard on the CPU while one is translated on the GPU, and they are done in
  * the order they came. An utterance that has waited `maxWaitMs` since it ended,
@@ -37,7 +39,7 @@ import { languageHeard, spokenLanguageAmong, type SpeechRecognizer } from './whi
  *
  * Each utterance heard is logged, in numbers alone, never what was said: how
  * long it lasted, how much of it was found to be speech and in how many
- * stretches, whether Whisper wrote anything, how long it waited to be heard,
+ * stretches, whether the recognizer wrote anything, how long it waited to be heard,
  * and how long hearing it took.
  */
 export class LocalTranslator implements Translator {
@@ -80,7 +82,10 @@ export class LocalTranslator implements Translator {
     );
     if (heard.text === '') return { original: '', spokenLanguage: null, translations: [] };
 
-    const language = languageByScript(heard.text, heard.language);
+    const byScript = languageByScript(heard.text, heard.language);
+    const language = languages.isPair
+      ? languageOfPairByScript(heard.text, byScript, languages.languages.map((language) => language.tag))
+      : byScript;
     const spokenLanguage = spokenLanguageAmong(languages, language);
     const targets = languages.targetsFor(spokenLanguage);
     // Even with nothing to translate, it waits its turn, so as to be done in the order they came.
