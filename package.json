@@ -83,7 +83,7 @@
     "@types/libsodium-wrappers": "0.8.2",
     "@types/node": "22.20.7",
     "@types/ws": "8.18.2",
-    "dependency-cruiser": "18.9.0",
+    "dependency-cruiser": "18.9.1",
     "jest": "30.5.2",
     "jest-environment-node": "30.5.2",
     "ts-jest": "29.4.15",
