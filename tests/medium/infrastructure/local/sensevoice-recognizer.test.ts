@@ -33,7 +33,7 @@ describe('SenseVoiceRecognizer', () => {
   ])(
     'hears nothing in %s',
     async (_case, audio) => {
-      expect(await recognizer.recognize(audio)).toEqual({ text: '', language: null, speechMs: 0, stretches: 0 });
+      expect(await recognizer.recognize(audio)).toEqual({ text: '', language: null, speechMs: 0, stretches: 0, discarded: 0 });
     },
     LOCAL_MODEL_TIMEOUT_MS
   );

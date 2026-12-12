@@ -6,6 +6,7 @@ import type { TranslationLanguages } from '../../domain/translation-languages';
 import { SpeechAudio } from '../../usecases/ports/speech-audio';
 import { WHISPER_MODEL, type ModelFile } from './model-files';
 import { samplesOf, SpeechFinder } from './speech-finder';
+import { nobodySaid } from './words-nobody-said';
 
 /** What was heard in speech. */
 export interface Heard {
@@ -17,6 +18,42 @@ export interface Heard {
   readonly speechMs: number;
   /** How many stretches of speech were found in it, each heard on its own. */
   readonly stretches: number;
+  /**
+   * How many of the stretches were dropped for what was written in them
+   * being words nobody said, such as "ご視聴ありがとうございました"
+   * (nobodySaid); 0 from a recognizer that drops none.
+   */
+  readonly discarded: number;
+}
+
+/** What was written for one stretch of speech. */
+export interface HeardStretch {
+  /** What was written, word for word; empty when nothing was. */
+  readonly text: string;
+  /** The language it was heard in, by its code such as "ja"; null when not known. */
+  readonly language: string | null;
+  /** How many samples the stretch lasts, at SpeechAudio.SAMPLE_RATE_HZ. */
+  readonly samples: number;
+}
+
+/**
+ * What was heard in the stretches of speech found in an utterance, each heard
+ * on its own: what was written in them, joined by spaces, in the language
+ * heard in the longest. A stretch nothing was written in counts for neither,
+ * nor does one that `drops` tells to drop, which it counts as discarded.
+ * `speechMs` and `stretches` count every stretch found.
+ */
+export function heardIn(stretches: readonly HeardStretch[], drops: (text: string) => boolean = () => false): Heard {
+  const speech = {
+    speechMs: (stretches.reduce((sum, stretch) => sum + stretch.samples, 0) / SpeechAudio.SAMPLE_RATE_HZ) * 1000,
+    stretches: stretches.length,
+  };
+  const written = stretches.filter((stretch) => stretch.text !== '');
+  const kept = written.filter((stretch) => !drops(stretch.text));
+  const discarded = written.length - kept.length;
+  if (kept.length === 0) return { text: '', language: null, ...speech, discarded };
+  const longest = kept.reduce((a, b) => (b.samples > a.samples ? b : a));
+  return { text: kept.map((stretch) => stretch.text).join(' '), language: longest.language, ...speech, discarded };
 }
 
 /** Hears what was said in speech, and in which language. */
@@ -49,6 +86,11 @@ const MAX_TOKENS_PER_SECOND = 12;
  * hear words nobody said, never reach Whisper. Each stretch of speech is
  * transcribed on its own; the language is the one heard in the longest.
  *
+ * Some noise that sounds like speech still reaches Whisper, which then writes
+ * words nobody said, such as "ご視聴ありがとうございました" (#97). A stretch
+ * whose words are nothing but those is dropped (nobodySaid), and the rest of
+ * the utterance is heard without it.
+ *
  * Recognize one utterance at a time: the models are not shared between calls.
  */
 export class WhisperRecognizer implements SpeechRecognizer {
@@ -79,26 +121,17 @@ export class WhisperRecognizer implements SpeechRecognizer {
    * as those offered in the commands.
    */
   async recognize(audio: SpeechAudio, among: readonly LanguageCode[] = []): Promise<Heard> {
-    const stretches = this.speech.stretchesIn(samplesOf(audio));
-    const speech = {
-      speechMs: (stretches.reduce((sum, stretch) => sum + stretch.length, 0) / SpeechAudio.SAMPLE_RATE_HZ) * 1000,
-      stretches: stretches.length,
-    };
-    const heard: Array<{ text: string; language: string; samples: number }> = [];
-    for (const stretch of stretches) {
+    const heard: HeardStretch[] = [];
+    for (const stretch of this.speech.stretchesIn(samplesOf(audio))) {
       const stream = this.whisper.createStream();
       stream.setOption('max_tokens_per_second', String(MAX_TOKENS_PER_SECOND));
       if (among.length > 0) stream.setOption('language_candidates', among.map((language) => language.tag).join(','));
       stream.acceptWaveform({ sampleRate: SpeechAudio.SAMPLE_RATE_HZ, samples: stretch });
       const result = await this.whisper.decodeAsync(stream);
-      const text = result.text.trim();
-      if (text !== '') heard.push({ text, language: result.lang, samples: stretch.length });
+      heard.push({ text: result.text.trim(), language: result.lang || null, samples: stretch.length });
     }
-    if (heard.length === 0) return { text: '', language: null, ...speech };
-    const longest = heard.reduce((a, b) => (b.samples > a.samples ? b : a));
-    return { text: heard.map((part) => part.text).join(' '), language: longest.language || null, ...speech };
+    return heardIn(heard, nobodySaid);
   }
-
 }
 
 /**
