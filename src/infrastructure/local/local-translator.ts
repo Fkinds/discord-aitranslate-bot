@@ -39,8 +39,9 @@ import { languageHeard, spokenLanguageAmong, type SpeechRecognizer } from './whi
  *
  * Each utterance heard is logged, in numbers alone, never what was said: how
  * long it lasted, how much of it was found to be speech and in how many
- * stretches, whether the recognizer wrote anything, how long it waited to be heard,
- * and how long hearing it took.
+ * stretches, how many of those were dropped for being words nobody said,
+ * whether the recognizer wrote anything, how long it waited to be heard, and
+ * how long hearing it took.
  */
 export class LocalTranslator implements Translator {
   private readonly hearing: SerialQueue;
@@ -72,6 +73,7 @@ export class LocalTranslator implements Translator {
           audioMs: Math.round(audio.durationMs),
           speechMs: Math.round(heard.speechMs),
           stretches: heard.stretches,
+          discarded: heard.discarded,
           wrote: heard.text !== '',
           waitedMs: startedAt - endedAt,
           hearingMs: this.clock().getTime() - startedAt,

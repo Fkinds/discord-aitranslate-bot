@@ -16,7 +16,7 @@ const SPEECH = SpeechAudio.fromPcm(new Uint8Array([1, 2, 3, 4]));
 
 /** What Whisper heard: a second of speech in one stretch, or none when nothing was written. */
 function heardAs(text: string, language: string | null): Heard {
-  return { text, language, speechMs: text === '' ? 0 : 1_000, stretches: text === '' ? 0 : 1 };
+  return { text, language, speechMs: text === '' ? 0 : 1_000, stretches: text === '' ? 0 : 1, discarded: 0 };
 }
 
 /** Hears what it is told to, or fails with what it is told to, recording the languages it was to tell it among. */
@@ -328,7 +328,7 @@ describe('LocalTranslator, with utterances one after another', () => {
     ]);
   });
 
-  it('logs each utterance it heard, in numbers alone: how long it lasted and how much was speech, the wait and the hearing', async () => {
+  it('logs each utterance it heard, in numbers alone: how long it lasted, how much was speech and how much of it was dropped, the wait and the hearing', async () => {
     void translator.translate(speech(32_000), JA_KO);
     await settle();
     now = 300;
@@ -338,19 +338,20 @@ describe('LocalTranslator, with utterances one after another', () => {
     recognizer.finish[0]!.resolve(inJapanese('first'));
     await settle();
     now = 1_200;
-    recognizer.finish[1]!.resolve(heardAs('', null));
+    // A stretch of speech, dropped for being words nobody said.
+    recognizer.finish[1]!.resolve({ ...heardAs('', null), speechMs: 480, stretches: 1, discarded: 1 });
     await settle();
 
     expect(logger.entries.filter(({ message }) => message === 'Heard an utterance')).toEqual([
       {
         level: 'info',
         message: 'Heard an utterance',
-        meta: { audioMs: 1_000, speechMs: 1_000, stretches: 1, wrote: true, waitedMs: 0, hearingMs: 1_000 },
+        meta: { audioMs: 1_000, speechMs: 1_000, stretches: 1, discarded: 0, wrote: true, waitedMs: 0, hearingMs: 1_000 },
       },
       {
         level: 'info',
         message: 'Heard an utterance',
-        meta: { audioMs: 500, speechMs: 0, stretches: 0, wrote: false, waitedMs: 700, hearingMs: 200 },
+        meta: { audioMs: 500, speechMs: 480, stretches: 1, discarded: 1, wrote: false, waitedMs: 700, hearingMs: 200 },
       },
     ]);
   });

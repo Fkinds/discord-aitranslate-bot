@@ -4,7 +4,7 @@ import type { LanguageCode } from '../../domain/language-code';
 import { SpeechAudio } from '../../usecases/ports/speech-audio';
 import { SENSEVOICE_MODEL, type ModelFile } from './model-files';
 import { samplesOf, SpeechFinder } from './speech-finder';
-import type { Heard, RecognizerOptions, SpeechRecognizer } from './whisper-recognizer';
+import { type Heard, type HeardStretch, heardIn, type RecognizerOptions, type SpeechRecognizer } from './whisper-recognizer';
 
 /** The languages SenseVoice tells, as it names them. */
 const LANGUAGE = /^<\|([a-z]+)\|>$/;
@@ -13,7 +13,9 @@ const LANGUAGE = /^<\|([a-z]+)\|>$/;
  * Hears speech with SenseVoice-Small, after Silero VAD has found the stretches
  * of speech in it, as WhisperRecognizer does, to compare the two. It writes
  * numbers and punctuation as written text does. Each stretch is heard on its
- * own; the language is the one heard in the longest.
+ * own; the language is the one heard in the longest. Unlike Whisper's, no
+ * stretch is dropped for its words: the 1,079 posts of a session heard with
+ * SenseVoice had none of the words nobody said that Whisper writes (#97).
  *
  * SenseVoice cannot be told to tell what was said among a few languages: it
  * tells among all it knows, Chinese, English, Japanese, Korean and Cantonese,
@@ -43,22 +45,14 @@ export class SenseVoiceRecognizer implements SpeechRecognizer {
   }
 
   async recognize(audio: SpeechAudio, _among: readonly LanguageCode[] = []): Promise<Heard> {
-    const stretches = this.speech.stretchesIn(samplesOf(audio));
-    const speech = {
-      speechMs: (stretches.reduce((sum, stretch) => sum + stretch.length, 0) / SpeechAudio.SAMPLE_RATE_HZ) * 1000,
-      stretches: stretches.length,
-    };
-    const heard: Array<{ text: string; language: string | null; samples: number }> = [];
-    for (const stretch of stretches) {
+    const heard: HeardStretch[] = [];
+    for (const stretch of this.speech.stretchesIn(samplesOf(audio))) {
       const stream = this.senseVoice.createStream();
       stream.acceptWaveform({ sampleRate: SpeechAudio.SAMPLE_RATE_HZ, samples: stretch });
       const result = await this.senseVoice.decodeAsync(stream);
-      const text = result.text.trim();
-      if (text !== '') heard.push({ text, language: languageOf(result.lang), samples: stretch.length });
+      heard.push({ text: result.text.trim(), language: languageOf(result.lang), samples: stretch.length });
     }
-    if (heard.length === 0) return { text: '', language: null, ...speech };
-    const longest = heard.reduce((a, b) => (b.samples > a.samples ? b : a));
-    return { text: heard.map((part) => part.text).join(' '), language: longest.language, ...speech };
+    return heardIn(heard);
   }
 }
 
