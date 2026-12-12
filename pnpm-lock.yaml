@@ -186,8 +186,8 @@ importers:
   .:
     dependencies:
       '@anthropic-ai/sdk':
-        specifier: 1.18.0
-        version: 1.18.0
+        specifier: 1.20.0
+        version: 1.20.0
       '@discordjs/opus':
         specifier: ^0.11.0
         version: 0.11.0(supports-color@8.1.1)
@@ -264,8 +264,8 @@ importers:
 
 packages:
 
-  '@anthropic-ai/sdk@1.18.0':
-    resolution: {integrity: sha512-cnCZvaAgQy/Z4TPemno9sLqdt0MN9BEdEUx53ULrerYNpqtIWjGe+32f772zL+hJryxV18T4eK8MFXHc5qqNeQ==}
+  '@anthropic-ai/sdk@1.20.0':
+    resolution: {integrity: sha512-+PVwSJ2XXWG53wqqq0Wqr2s45t3Pk3vqAFvHLuAEJbjyw0kCZwwJcvBZZ8QGRUWv+5D2yn3T9N2rCUBTnoWESA==}
     hasBin: true
     peerDependencies:
       zod: ^3.25.0 || ^4.0.0
@@ -2971,7 +2971,7 @@ packages:
 
 snapshots:
 
-  '@anthropic-ai/sdk@1.18.0':
+  '@anthropic-ai/sdk@1.20.0':
     dependencies:
       '@opentelemetry/api': 1.10.0
       json-schema-to-ts: 3.1.1
