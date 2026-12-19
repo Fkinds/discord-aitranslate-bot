@@ -195,8 +195,8 @@ importers:
         specifier: ^0.19.0
         version: 0.19.2(@discordjs/opus@0.11.0(supports-color@8.1.1))(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)
       '@google/genai':
-        specifier: 3.10.0
-        version: 3.10.0(supports-color@8.1.1)
+        specifier: 3.11.0
+        version: 3.11.0(supports-color@8.1.1)
       '@snazzah/davey':
         specifier: ^0.2.0
         version: 0.2.1
@@ -591,8 +591,8 @@ packages:
   '@emnapi/wasi-threads@1.2.3':
     resolution: {integrity: sha512-ELEBe8PsLvvJ6QMr0zLt8ffvOHW/dc1m3CEzNMg7aJUv3bMaoDtw2TXyDAwkYBuroxxuHEwhRTLJSe5sya547g==}
 
-  '@google/genai@3.10.0':
-    resolution: {integrity: sha512-xO4h7tWdiF31qod070vzGdPgZOQl7RJGIGh3AJV0Qy3UpoQYDI0IEv4LaL6jRyC913I90dSYLEq05VUXBh471A==}
+  '@google/genai@3.11.0':
+    resolution: {integrity: sha512-1ddrRXIK3Zf1JPetLkTtNKr0f4aCOuk5GP+BVDdYocdfy/q8btK1nZdMVy0Z382ciJBYpfsOUCeFEOdoEGloiA==}
     engines: {node: '>=22.0.0'}
     peerDependencies:
       '@modelcontextprotocol/sdk': ^1.25.2
@@ -3412,7 +3412,7 @@ snapshots:
       tslib: 2.9.1
     optional: true
 
-  '@google/genai@3.10.0(supports-color@8.1.1)':
+  '@google/genai@3.11.0(supports-color@8.1.1)':
     dependencies:
       google-auth-library: 10.9.1(supports-color@8.1.1)
       p-retry: 4.6.2
