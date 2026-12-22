@@ -4,7 +4,7 @@ import type { LanguageCode } from '../../domain/language-code';
 import { SpeechAudio } from '../../usecases/ports/speech-audio';
 import { SENSEVOICE_MODEL, type ModelFile } from './model-files';
 import { samplesOf, SpeechFinder } from './speech-finder';
-import { type Heard, type HeardStretch, heardIn, type RecognizerOptions, type SpeechRecognizer } from './whisper-recognizer';
+import { type Heard, type HeardStretch, heardIn, type RecognizerOptions, type SpeechRecognizer } from './speech-recognizer';
 
 /** The languages SenseVoice tells, as it names them. */
 const LANGUAGE = /^<\|([a-z]+)\|>$/;

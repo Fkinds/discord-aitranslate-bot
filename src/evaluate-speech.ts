@@ -9,7 +9,8 @@ import { recordingIn, sentencesIn, takesOf, type Recording, type Sentence } from
 import { type Hearing, summariesOf } from './infrastructure/evaluation/speech-summary';
 import { languageByScript } from './infrastructure/local/language-by-script';
 import { SenseVoiceRecognizer } from './infrastructure/local/sensevoice-recognizer';
-import { type SpeechRecognizer, WhisperRecognizer } from './infrastructure/local/whisper-recognizer';
+import type { SpeechRecognizer } from './infrastructure/local/speech-recognizer';
+import { WhisperRecognizer } from './infrastructure/local/whisper-recognizer';
 import { SpeechAudio } from './usecases/ports/speech-audio';
 
 /** The CPU threads each recognizer uses, as the bot gives Whisper. */

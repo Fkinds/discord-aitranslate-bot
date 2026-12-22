@@ -3,7 +3,7 @@ import { LanguageCode } from '../../../../src/domain/language-code';
 import { TranslationLanguages } from '../../../../src/domain/translation-languages';
 import { LocalTranslator } from '../../../../src/infrastructure/local/local-translator';
 import type { TextTranslator, TranslatedText } from '../../../../src/infrastructure/local/text-translator';
-import type { Heard, SpeechRecognizer } from '../../../../src/infrastructure/local/whisper-recognizer';
+import type { Heard, SpeechRecognizer } from '../../../../src/infrastructure/local/speech-recognizer';
 import { SpeechAudio } from '../../../../src/usecases/ports/speech-audio';
 import { TranslationAbandoned, TranslationFailed } from '../../../../src/usecases/ports/translator';
 import { deferred } from '../../../support/deferred';
