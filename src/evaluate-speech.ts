@@ -4,25 +4,18 @@ import path from 'node:path';
 import dotenv from 'dotenv';
 import { LanguageCode } from './domain/language-code';
 import { fromWav } from './infrastructure/audio/wav';
-import { readModelsConfig } from './infrastructure/config';
+import { isRecognizerKind, readModelsConfig } from './infrastructure/config';
 import { recordingIn, sentencesIn, takesOf, type Recording, type Sentence } from './infrastructure/evaluation/recordings';
 import { type Hearing, summariesOf } from './infrastructure/evaluation/speech-summary';
 import { languageByScript } from './infrastructure/local/language-by-script';
-import { SenseVoiceRecognizer } from './infrastructure/local/sensevoice-recognizer';
+import { LOCAL_RECOGNIZERS } from './infrastructure/local/local-recognizers';
 import type { SpeechRecognizer } from './infrastructure/local/speech-recognizer';
-import { WhisperRecognizer } from './infrastructure/local/whisper-recognizer';
 import { SpeechAudio } from './usecases/ports/speech-audio';
 
 /** The CPU threads each recognizer uses, as the bot gives Whisper. */
 const THREADS = 4;
 /** A recording that starts this long after the one before it ended starts the next sentence. */
 const DEFAULT_GAP_MS = 1_500;
-
-/** The recognizers that can be compared, by the name to give them. */
-const RECOGNIZERS: Record<string, (modelsDir: string) => Promise<SpeechRecognizer>> = {
-  whisper: (modelsDir) => WhisperRecognizer.load(modelsDir, { threads: THREADS }),
-  sensevoice: (modelsDir) => SenseVoiceRecognizer.load(modelsDir, { threads: THREADS }),
-};
 
 const USAGE = `Usage: pnpm eval:speech <directory> [--recognizers <name>,<name>,...] [--gap-ms <ms>] [--pair <language>,<language>]
 
@@ -34,8 +27,8 @@ one a line, the language and the text separated by a tab ("ja<TAB>ちょっと�
     and RECORDINGS_DIR, read in the order of the list, leaving ${DEFAULT_GAP_MS / 1000} s or more
     between sentences.
 
-Recognizers: ${Object.keys(RECOGNIZERS).join(', ')}; whisper, the bot's, by default. sensevoice
-needs pnpm models:download --candidates. Each runs in a process of its own, so
+Recognizers: ${Object.keys(LOCAL_RECOGNIZERS).join(', ')}; whisper, the bot's, by default. The others
+need pnpm models:download --candidates. Each runs in a process of its own, so
 that the memory it takes is measured alone.
 
 The session's pair of languages is that of the sentences when they are in two,
@@ -139,7 +132,8 @@ function pairOf(sentences: readonly Sentence[], given: readonly string[] | undef
 async function child(name: string, dir: string, gapMs: number, given: readonly string[] | undefined): Promise<void> {
   const material = await materialIn(dir, gapMs);
   const config = readModelsConfig(process.env, process.cwd());
-  const recognizer = await RECOGNIZERS[name]!(config.modelsDir);
+  if (!isRecognizerKind(name)) throw new Error(`No recognizer is named ${JSON.stringify(name)}`);
+  const recognizer = await LOCAL_RECOGNIZERS[name].load(config.modelsDir, { threads: THREADS });
   const hearings = await hearAll(recognizer, material, pairOf(material.sentences, given));
   const report: Report = { hearings, maxRssBytes: process.resourceUsage().maxRSS * 1024 };
   await new Promise<void>((resolve, reject) => process.send!(report, (error) => (error ? reject(error) : resolve())));
@@ -229,7 +223,7 @@ async function main(): Promise<void> {
   const names = (valueOf('--recognizers') ?? 'whisper').split(',').filter(Boolean);
   const values = new Set(['--gap-ms', '--pair', '--recognizers', '--child'].map((flag) => args.indexOf(flag) + 1).filter((i) => i > 0));
   const dir = args.find((arg, i) => !arg.startsWith('--') && !values.has(i));
-  const unknown = names.filter((name) => !(name in RECOGNIZERS));
+  const unknown = names.filter((name) => !isRecognizerKind(name));
   if (!dir || !Number.isFinite(gapMs) || (pair !== undefined && pair.length !== 2) || names.length === 0 || unknown.length > 0) {
     console.error(USAGE);
     process.exit(2);

@@ -11,10 +11,9 @@ import { type ClaudeCredentials, ClaudeTextTranslator } from './infrastructure/c
 import { GeminiTranslator, geminiModel } from './infrastructure/gemini/gemini-translator';
 import { LocalTranslator } from './infrastructure/local/local-translator';
 import { missingModelFiles } from './infrastructure/local/model-download';
-import { LOCAL_MODEL_FILES, SENSEVOICE_MODEL, VAD_MODEL, type ModelFile } from './infrastructure/local/model-files';
-import { SenseVoiceRecognizer } from './infrastructure/local/sensevoice-recognizer';
+import { LOCAL_RECOGNIZERS } from './infrastructure/local/local-recognizers';
+import type { ModelFile } from './infrastructure/local/model-files';
 import type { SpeechRecognizer } from './infrastructure/local/speech-recognizer';
-import { WhisperRecognizer } from './infrastructure/local/whisper-recognizer';
 import { OllamaClient, OllamaRequestFailed } from './infrastructure/ollama/ollama-client';
 import { isOnThisMachine } from './infrastructure/ollama/ollama-host';
 import { PlaceholderTranslator } from './infrastructure/placeholder-translator';
@@ -39,26 +38,6 @@ import { TranslateUtterance } from './usecases/translate-utterance';
 
 /** The CPU threads the recognizer uses on this machine. */
 const LOCAL_THREADS = 4;
-
-/**
- * Each recognizer RECOGNIZER names: its name for the log, the model files it
- * needs, and how to load it. FunASR's model license asks that SenseVoiceSmall
- * by FunAudioLLM be named wherever it is used.
- */
-const RECOGNIZERS: Readonly<
-  Record<RecognizerKind, { name: string; files: readonly ModelFile[]; load(modelsDir: string): Promise<SpeechRecognizer> }>
-> = {
-  whisper: {
-    name: 'Whisper large-v3-turbo',
-    files: LOCAL_MODEL_FILES,
-    load: (modelsDir) => WhisperRecognizer.load(modelsDir, { threads: LOCAL_THREADS }),
-  },
-  sensevoice: {
-    name: 'SenseVoiceSmall by FunAudioLLM',
-    files: [...Object.values(VAD_MODEL), ...Object.values(SENSEVOICE_MODEL)],
-    load: (modelsDir) => SenseVoiceRecognizer.load(modelsDir, { threads: LOCAL_THREADS }),
-  },
-};
 
 /** Give up on an utterance that has waited this long since it ended: a later translation is no use to the conversation (#119). */
 const LOCAL_OPTIONS = { maxWaitMs: 10_000 };
@@ -184,8 +163,8 @@ export async function readGlossary(file: string, logger: Logger): Promise<Glossa
  * names it.
  */
 async function loadRecognizer(kind: RecognizerKind, modelsDir: string, logger: Logger): Promise<SpeechRecognizer> {
-  logger.info('Loading the local models', { modelsDir, recognizer: RECOGNIZERS[kind].name });
-  const recognizer = await RECOGNIZERS[kind].load(modelsDir);
+  logger.info('Loading the local models', { modelsDir, recognizer: LOCAL_RECOGNIZERS[kind].name });
+  const recognizer = await LOCAL_RECOGNIZERS[kind].load(modelsDir, { threads: LOCAL_THREADS });
   logger.info('Loaded the local models');
   return recognizer;
 }
@@ -194,7 +173,7 @@ async function loadRecognizer(kind: RecognizerKind, modelsDir: string, logger: L
  * The translator the settings ask for.
  *
  * With Claude, the bot stops at startup when the models of the recognizer
- * RECOGNIZER names (Whisper or SenseVoice) are missing or Claude cannot be
+ * RECOGNIZER names (Whisper, SenseVoice or Qwen3-ASR) are missing or Claude cannot be
  * called, and the recognizer loads its models now, so that the first utterance
  * does not wait for them. It hears one utterance while the one before it is
  * translated, and one that has waited 10 s is given up on
@@ -217,14 +196,14 @@ async function loadRecognizer(kind: RecognizerKind, modelsDir: string, logger: L
 export async function translatorFor(config: TranslatorConfig, logger: Logger, clock: Clock = () => new Date()): Promise<Translator> {
   switch (config.kind) {
     case 'claude': {
-      await requireModels(RECOGNIZERS[config.recognizer].files, config.modelsDir);
+      await requireModels(LOCAL_RECOGNIZERS[config.recognizer].files, config.modelsDir);
       const claude = new ClaudeTextTranslator(config.apiKey, { timeoutMs: 15_000, maxRetries: 2 }, logger);
       await requireClaude(claude, logger);
       const recognizer = await loadRecognizer(config.recognizer, config.modelsDir, logger);
       return new LocalTranslator(recognizer, claude, clock, logger, LOCAL_OPTIONS);
     }
     case 'translategemma': {
-      await requireModels(RECOGNIZERS[config.recognizer].files, config.modelsDir);
+      await requireModels(LOCAL_RECOGNIZERS[config.recognizer].files, config.modelsDir);
       const glossary = config.glossaryFile === undefined ? undefined : await readGlossary(config.glossaryFile, logger);
       const ollama = new OllamaClient(new URL(config.ollamaUrl), OLLAMA_OPTIONS);
       await requireTranslateGemma(ollama, config.model, logger);

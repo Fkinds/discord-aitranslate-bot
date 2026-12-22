@@ -1,5 +1,11 @@
 import { describe, it, expect } from '@jest/globals';
-import { CANDIDATE_MODEL_FILES, LOCAL_MODEL_FILES } from '../../../../src/infrastructure/local/model-files';
+import {
+  CANDIDATE_MODEL_FILES,
+  LOCAL_MODEL_FILES,
+  modelFilesToDownload,
+  QWEN3_ASR_MODEL,
+  SENSEVOICE_MODEL,
+} from '../../../../src/infrastructure/local/model-files';
 
 /** Every file `pnpm models:download --candidates` downloads. */
 const ALL_MODEL_FILES = [...LOCAL_MODEL_FILES, ...CANDIDATE_MODEL_FILES];
@@ -49,4 +55,23 @@ describe('the model files', () => {
     for (const path of paths) expect(path.split('/').every((part) => part !== '' && part !== '.' && part !== '..')).toBe(true);
     expect(new Set(paths).size).toBe(paths.length);
   });
+});
+
+const paths = (files: readonly { path: string }[]) => files.map((file) => file.path);
+
+describe('modelFilesToDownload', () => {
+  it.each([
+    ['whisper', LOCAL_MODEL_FILES],
+    ['sensevoice', [...LOCAL_MODEL_FILES, ...Object.values(SENSEVOICE_MODEL)]],
+    ['qwen3-asr', [...LOCAL_MODEL_FILES, ...Object.values(QWEN3_ASR_MODEL)]],
+  ] as const)("downloads Whisper's models and, with RECOGNIZER=%s, that recognizer's alone, Silero VAD once", (recognizer, files) => {
+    expect(paths(modelFilesToDownload(recognizer, false))).toEqual(paths(files));
+  });
+
+  it.each([['whisper'], ['sensevoice'], ['qwen3-asr']] as const)(
+    'downloads every candidate with --candidates and RECOGNIZER=%s, each once',
+    (recognizer) => {
+      expect(paths(modelFilesToDownload(recognizer, true)).sort()).toEqual(paths([...LOCAL_MODEL_FILES, ...CANDIDATE_MODEL_FILES]).sort());
+    }
+  );
 });

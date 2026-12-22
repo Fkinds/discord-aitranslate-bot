@@ -120,6 +120,7 @@ describe('readConfig', () => {
     ['claude', 'sensevoice'],
     ['claude', 'whisper'],
     ['translategemma', 'sensevoice'],
+    ['translategemma', 'qwen3-asr'],
     ['translategemma', ''],
   ])('takes RECOGNIZER with TRANSLATOR=%s, %j', (translator, recognizer) => {
     expect(readConfig({ ...REQUIRED, TRANSLATOR: translator, RECOGNIZER: recognizer }, CWD).translator).toMatchObject({
@@ -135,7 +136,7 @@ describe('readConfig', () => {
 
   it('rejects an unknown recognizer at startup, rather than guessing', () => {
     expect(() => readConfig({ ...REQUIRED, RECOGNIZER: 'SenseVoice' }, CWD)).toThrow(
-      new ConfigError('RECOGNIZER must be one of whisper, sensevoice, got "SenseVoice"')
+      new ConfigError('RECOGNIZER must be one of whisper, sensevoice, qwen3-asr, got "SenseVoice"')
     );
   });
 
@@ -258,8 +259,9 @@ describe('readModelsConfig', () => {
 
   it('names the recognizer RECOGNIZER names, whose model to download too, rejecting an unknown one', () => {
     expect(readModelsConfig({ RECOGNIZER: 'sensevoice' }, '/srv/bot').recognizer).toBe('sensevoice');
+    expect(readModelsConfig({ RECOGNIZER: 'qwen3-asr' }, '/srv/bot').recognizer).toBe('qwen3-asr');
     expect(() => readModelsConfig({ RECOGNIZER: 'parakeet' }, '/srv/bot')).toThrow(
-      new ConfigError('RECOGNIZER must be one of whisper, sensevoice, got "parakeet"')
+      new ConfigError('RECOGNIZER must be one of whisper, sensevoice, qwen3-asr, got "parakeet"')
     );
   });
 

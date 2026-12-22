@@ -93,7 +93,7 @@ describe('requireClaude', () => {
   });
 });
 
-// Whisper or SenseVoice with Claude, as main.ts builds it: the models from models/, the Anthropic API on localhost.
+// Whisper, SenseVoice or Qwen3-ASR with Claude, as main.ts builds it: the models from models/, the Anthropic API on localhost.
 describe('translatorFor, with TRANSLATOR=claude', () => {
   const empty = mkdtemp(path.join(tmpdir(), 'models-'));
   const savedBaseUrl = process.env.ANTHROPIC_BASE_URL;
@@ -183,6 +183,39 @@ describe('translatorFor, with TRANSLATOR=claude', () => {
     await expect(loading).rejects.toThrow(
       `The local models are missing from ${modelsDir}: silero-vad/silero_vad.onnx, sensevoice-small-2024-07-17/model.int8.onnx, ` +
         'sensevoice-small-2024-07-17/tokens.txt. Run pnpm models:download, or set MODELS_DIR to where they are'
+    );
+    expect(api.requests).toEqual([]);
+  });
+
+  it(
+    'loads Qwen3-ASR with RECOGNIZER=qwen3-asr',
+    async () => {
+      api.respond(MODEL);
+      const logger = new FakeLogger();
+      const modelsDir = candidateModelsDir();
+
+      const translator = await translatorFor({ kind: 'claude', apiKey: 'key', modelsDir, recognizer: 'qwen3-asr' }, logger);
+
+      expect(translator).toBeInstanceOf(LocalTranslator);
+      expect(logger.entries).toContainEqual({
+        level: 'info',
+        message: 'Loading the local models',
+        meta: { modelsDir, recognizer: 'Qwen3-ASR-0.6B' },
+      });
+    },
+    LOCAL_MODEL_TIMEOUT_MS
+  );
+
+  it('stops the bot at startup when the Qwen3-ASR models are missing, needing no Whisper', async () => {
+    const modelsDir = await empty;
+
+    const loading = translatorFor({ kind: 'claude', apiKey: 'key', modelsDir, recognizer: 'qwen3-asr' }, new FakeLogger());
+
+    const dir = 'qwen3-asr-0.6b-int8-2026-03-25';
+    await expect(loading).rejects.toThrow(
+      `The local models are missing from ${modelsDir}: silero-vad/silero_vad.onnx, ${dir}/conv_frontend.onnx, ${dir}/encoder.int8.onnx, ` +
+        `${dir}/decoder.int8.onnx, ${dir}/tokenizer/vocab.json, ${dir}/tokenizer/merges.txt, ${dir}/tokenizer/tokenizer_config.json. ` +
+        'Run pnpm models:download, or set MODELS_DIR to where they are'
     );
     expect(api.requests).toEqual([]);
   });
