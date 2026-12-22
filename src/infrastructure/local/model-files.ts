@@ -88,9 +88,62 @@ export const SENSEVOICE_MODEL = {
   },
 } as const satisfies Record<string, ModelFile>;
 
+const QWEN3_ASR_REPOSITORY = 'csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25';
+const QWEN3_ASR_REVISION = '68818b2313fe77bd06f6a7c5068ff3ef59d02b8a';
+
+/**
+ * Qwen3-ASR-0.6B (Apache-2.0), which transcribes speech in Japanese, Korean
+ * and many other languages, exported to ONNX and quantized to int8 by
+ * Wasser1462, as the maintainer of sherpa-onnx published it for sherpa-onnx
+ * (#195). Its tokenizer is the three files of one directory.
+ * https://huggingface.co/Qwen/Qwen3-ASR-0.6B
+ * https://huggingface.co/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25
+ */
+export const QWEN3_ASR_MODEL = {
+  convFrontend: {
+    path: 'qwen3-asr-0.6b-int8-2026-03-25/conv_frontend.onnx',
+    url: huggingFace(QWEN3_ASR_REPOSITORY, QWEN3_ASR_REVISION, 'conv_frontend.onnx'),
+    bytes: 44_148_281,
+    sha256: 'd22dc4423e0940e49884e903d2ea2f7e5567c14fc1aed97e4e26d6b8f208ef9e',
+  },
+  encoder: {
+    path: 'qwen3-asr-0.6b-int8-2026-03-25/encoder.int8.onnx',
+    url: huggingFace(QWEN3_ASR_REPOSITORY, QWEN3_ASR_REVISION, 'encoder.int8.onnx'),
+    bytes: 182_491_662,
+    sha256: '60748d3e6744a57c9c91e1b17424a6c2990567e8adceb0783940c03ed98fa9d9',
+  },
+  decoder: {
+    path: 'qwen3-asr-0.6b-int8-2026-03-25/decoder.int8.onnx',
+    url: huggingFace(QWEN3_ASR_REPOSITORY, QWEN3_ASR_REVISION, 'decoder.int8.onnx'),
+    bytes: 755_914_231,
+    sha256: '4f6885be5959ae26af3089d38ee7972c5fafbeeb1cf8d5e76eab6d8b61ca5771',
+  },
+  vocabulary: {
+    path: 'qwen3-asr-0.6b-int8-2026-03-25/tokenizer/vocab.json',
+    url: huggingFace(QWEN3_ASR_REPOSITORY, QWEN3_ASR_REVISION, 'tokenizer/vocab.json'),
+    bytes: 2_776_833,
+    sha256: 'ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910',
+  },
+  merges: {
+    path: 'qwen3-asr-0.6b-int8-2026-03-25/tokenizer/merges.txt',
+    url: huggingFace(QWEN3_ASR_REPOSITORY, QWEN3_ASR_REVISION, 'tokenizer/merges.txt'),
+    bytes: 1_671_853,
+    sha256: '8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5',
+  },
+  tokenizerConfig: {
+    path: 'qwen3-asr-0.6b-int8-2026-03-25/tokenizer/tokenizer_config.json',
+    url: huggingFace(QWEN3_ASR_REPOSITORY, QWEN3_ASR_REVISION, 'tokenizer/tokenizer_config.json'),
+    bytes: 12_487,
+    sha256: '4942d005604266809309cabc9f4e9cb89ce855d59b14681fdc0e1cc62ea26c4c',
+  },
+} as const satisfies Record<string, ModelFile>;
+
 /**
  * The files of the recognizers compared with Whisper by `pnpm eval:speech`,
  * which `pnpm models:download --candidates` downloads too, as it does with
  * RECOGNIZER=sensevoice. The bot uses SenseVoice with RECOGNIZER=sensevoice.
  */
-export const CANDIDATE_MODEL_FILES: readonly ModelFile[] = Object.freeze(Object.values(SENSEVOICE_MODEL));
+export const CANDIDATE_MODEL_FILES: readonly ModelFile[] = Object.freeze([
+  ...Object.values(SENSEVOICE_MODEL),
+  ...Object.values(QWEN3_ASR_MODEL),
+]);

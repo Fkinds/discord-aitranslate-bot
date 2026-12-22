@@ -7,7 +7,7 @@ import { SpeechAudio } from '../../usecases/ports/speech-audio';
 export interface Heard {
   /** What was said, word for word; empty when no speech was heard. */
   readonly text: string;
-  /** The language the recognizer heard, by its code such as "ja"; null when no speech was heard. */
+  /** The language the recognizer heard, by its code such as "ja"; null when no speech was heard, or the recognizer does not tell. */
   readonly language: string | null;
   /** How long the stretches of speech found in it last, in milliseconds; 0 when none was found. */
   readonly speechMs: number;

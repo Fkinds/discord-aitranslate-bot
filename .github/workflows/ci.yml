@@ -61,8 +61,8 @@ jobs:
           runtime: node@${{ matrix.node }}
           cache: true
           require-lockfile: true
-      # The local models (2.2 GB), and the candidates compared with them
-      # (0.2 GB), that the medium tests run. The key changes whenever the list
+      # The local models (1.0 GB), and the candidates compared with them
+      # (1.2 GB), that the medium tests run. The key changes whenever the list
       # of model files does.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
