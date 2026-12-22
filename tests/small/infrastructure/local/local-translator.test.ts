@@ -112,12 +112,12 @@ describe('LocalTranslator', () => {
     expect(recognizer.among).toEqual([[]]);
   });
 
-  it('has Whisper tell among any language for a pair with a language it does not know by that tag', async () => {
+  it('gives the recognizer the pair as it is, even with a language Whisper does not name, which the recognizer then does not heed', async () => {
     recognizer.heard = heardAs('你好', 'zh');
 
     await translator.translate(SPEECH, TranslationLanguages.of(JA, LanguageCode.of('zh-TW')));
 
-    expect(recognizer.among).toEqual([[]]);
+    expect(recognizer.among).toEqual([['ja', 'zh-TW']]);
   });
 
   it('takes hangul Whisper heard as another language for Korean, and translates it from Korean', async () => {
