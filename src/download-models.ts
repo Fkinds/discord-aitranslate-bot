@@ -1,7 +1,7 @@
 import dotenv from 'dotenv';
 import { readModelsConfig, type ModelsConfig } from './infrastructure/config';
 import { downloadModels } from './infrastructure/local/model-download';
-import { CANDIDATE_MODEL_FILES, LOCAL_MODEL_FILES } from './infrastructure/local/model-files';
+import { modelFilesToDownload } from './infrastructure/local/model-files';
 import { OllamaClient, OllamaRequestFailed, type PullProgress } from './infrastructure/ollama/ollama-client';
 import { createLogger } from './infrastructure/winston-logger';
 import type { Logger } from './usecases/ports/logger';
@@ -36,18 +36,17 @@ async function pullTranslateGemma(
 
 /**
  * Download the models for hearing speech on this machine into MODELS_DIR,
- * keeping the files already there and intact, and with
- * TRANSLATOR=translategemma, have Ollama pull TranslateGemma. With
- * RECOGNIZER=sensevoice or --candidates, also the models of the recognizers
- * `pnpm eval:speech` compares with Whisper, SenseVoice among them.
+ * keeping the files already there and intact: Whisper's, and those of the
+ * recognizer RECOGNIZER names, or with --candidates, those of every recognizer
+ * `pnpm eval:speech` compares with Whisper. With TRANSLATOR=translategemma,
+ * have Ollama pull TranslateGemma too.
  */
 async function downloadLocalModels(): Promise<void> {
   dotenv.config({ quiet: true });
   const config = readModelsConfig(process.env, process.cwd());
   const logger = createLogger(config.logLevel);
 
-  const candidates = process.argv.includes('--candidates') || config.recognizer === 'sensevoice';
-  const files = candidates ? [...LOCAL_MODEL_FILES, ...CANDIDATE_MODEL_FILES] : LOCAL_MODEL_FILES;
+  const files = modelFilesToDownload(config.recognizer, process.argv.includes('--candidates'));
   const total = files.reduce((sum, file) => sum + file.bytes, 0);
   logger.info(`Making sure the local models are in ${config.modelsDir} (${(total / 1_000_000_000).toFixed(1)} GB in all)`);
   await downloadModels(files, config.modelsDir, { logger });

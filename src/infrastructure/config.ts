@@ -10,7 +10,7 @@ export const LOG_LEVELS = ['error', 'warn', 'info', 'debug'] as const;
 export type LogLevel = (typeof LOG_LEVELS)[number];
 
 /** The values of RECOGNIZER, which hears speech on this machine; the first is the default. */
-export const RECOGNIZERS = ['whisper', 'sensevoice'] as const;
+export const RECOGNIZERS = ['whisper', 'sensevoice', 'qwen3-asr'] as const;
 export type RecognizerKind = (typeof RECOGNIZERS)[number];
 
 export type TranslatorConfig =
@@ -91,7 +91,7 @@ function isTranslatorKind(value: string): value is TranslatorKind {
   return (TRANSLATORS as readonly string[]).includes(value);
 }
 
-function isRecognizerKind(value: string): value is RecognizerKind {
+export function isRecognizerKind(value: string): value is RecognizerKind {
   return (RECOGNIZERS as readonly string[]).includes(value);
 }
 

@@ -92,7 +92,7 @@ async function takeFleurs(dir: string, count: number): Promise<void> {
     }
   }
   await writeFile(path.join(dir, 'sentences.tsv'), `${lines.join('\n')}\n`);
-  console.log(`Wrote ${path.join(dir, 'sentences.tsv')}; measure with pnpm eval:speech ${dir} --recognizers whisper,sensevoice`);
+  console.log(`Wrote ${path.join(dir, 'sentences.tsv')}; measure with pnpm eval:speech ${dir} --recognizers whisper,sensevoice,qwen3-asr`);
 }
 
 async function main(): Promise<void> {

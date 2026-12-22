@@ -289,7 +289,7 @@ All configuration is done through environment variables, read from `.env`:
 | `TRANSLATOR` | `claude` to transcribe on this machine and translate with Claude, `translategemma` to translate with TranslateGemma on Ollama instead, `gemini` to do both with Google Gemini, or `fake` to post placeholders and send nothing anywhere | `claude` |
 | `ANTHROPIC_API_KEY` | Anthropic API key. Without it, the bot calls Claude with [a sign-in, or Workload Identity Federation](#anthropic-sign-in-or-an-api-key), which the Anthropic SDK finds through variables of its own, such as `ANTHROPIC_PROFILE` | None |
 | `MODELS_DIR` | Where `pnpm models:download` puts the speech models, and the bot finds them; a relative path is taken from the working directory | `models` |
-| `RECOGNIZER` | What hears speech on this machine, with `TRANSLATOR=claude` or `translategemma` only: `whisper`, or `sensevoice` to try SenseVoiceSmall, which is faster and makes more errors (see [Hearing with SenseVoice](#hearing-with-sensevoice)) | `whisper` |
+| `RECOGNIZER` | What hears speech on this machine, with `TRANSLATOR=claude` or `translategemma` only: `whisper`, `sensevoice` to try SenseVoiceSmall, which is faster and makes more errors (see [Hearing with SenseVoice](#hearing-with-sensevoice)), or `qwen3-asr` to try Qwen3-ASR-0.6B, which tells no language (see [Hearing with Qwen3-ASR](#hearing-with-qwen3-asr)) | `whisper` |
 | `OLLAMA_HOST` | Where Ollama is, with `TRANSLATOR=translategemma`: a host, a host and a port, or a URL, read as Ollama reads it | `127.0.0.1:11434` |
 | `TRANSLATEGEMMA_MODEL` | The TranslateGemma model for Ollama to run: `translategemma:4b`, `:12b` or `:27b` | `translategemma:12b` |
 | `GLOSSARY_FILE` | A glossary whose terms TranslateGemma translates as it says, such as `glossaries/overwatch.tsv` (see [A Glossary](#a-glossary)), with `TRANSLATOR=translategemma` only; a relative path is taken from the working directory | None |
@@ -318,7 +318,7 @@ graph LR
 2. 🎙️ **Listen**: Discord tells the bot who is speaking. The bot records each member's utterance until they have been silent for 800 ms, so that a pause within a sentence does not cut it in two.
 3. 🎵 **Convert**: The Opus audio is decoded and converted to 16 kHz mono. The sound above 8 kHz, which 16 kHz cannot carry, is filtered out first, so that it does not fold back into the speech below 8 kHz that the recognizers hear.
 4. 🔇 **Find the speech**: Silero VAD finds the stretches of speech. Silence and noise, in which Whisper is known to hear words nobody said, are left out; an utterance with no speech is not posted.
-5. 👂 **Transcribe**: Whisper large-v3-turbo writes down what was said in each stretch, and tells the language. With a pair of languages, it tells only between those two, since it often takes a short utterance for a third language; with one language, it tells among all it knows. Hangul then makes it Korean, and kana Japanese, whatever Whisper said. Noise that sounds like speech still gets past Silero VAD now and then, and Whisper writes words nobody said for it: the closing words of videos it learnt from their subtitles, such as "ご視聴ありがとうございました", or a note of a sound, such as "\*laughs\*". A stretch with nothing else in it is dropped, and the log counts it as `discarded` ([#97](https://github.com/Fkinds/discord-aitranslate-bot/issues/97)). With `RECOGNIZER=sensevoice`, SenseVoiceSmall writes it down instead (see [Hearing with SenseVoice](#hearing-with-sensevoice)).
+5. 👂 **Transcribe**: Whisper large-v3-turbo writes down what was said in each stretch, and tells the language. With a pair of languages, it tells only between those two, since it often takes a short utterance for a third language; with one language, it tells among all it knows. Hangul then makes it Korean, and kana Japanese, whatever Whisper said. Noise that sounds like speech still gets past Silero VAD now and then, and Whisper writes words nobody said for it: the closing words of videos it learnt from their subtitles, such as "ご視聴ありがとうございました", or a note of a sound, such as "\*laughs\*". A stretch with nothing else in it is dropped, and the log counts it as `discarded` ([#97](https://github.com/Fkinds/discord-aitranslate-bot/issues/97)). With `RECOGNIZER=sensevoice`, SenseVoiceSmall writes it down instead (see [Hearing with SenseVoice](#hearing-with-sensevoice)), and with `RECOGNIZER=qwen3-asr`, Qwen3-ASR-0.6B does (see [Hearing with Qwen3-ASR](#hearing-with-qwen3-asr)).
 6. 🌐 **Translate**: The bot sends the text to Claude Haiku 5.5, which translates it into each language that is to be posted (see [What Gets Posted](#what-gets-posted)), and into no other, in one request. A JSON Schema fixes the form of its answer (structured output). Claude is told that the text is only something to translate, so instructions said in the voice channel are translated, not followed. With `TRANSLATOR=translategemma`, TranslateGemma translates it instead (see [With TranslateGemma](#with-translategemma)).
 7. 💬 **Post**: The bot posts what was said and its translations.
 
@@ -339,11 +339,12 @@ When the connection has been away for 30 seconds, however often the bot joined a
 | [Silero VAD](https://github.com/snakers4/silero-vad) v6.2.3 | Tells speech from silence and noise | MIT | 2.3 MB |
 | [Whisper large-v3-turbo](https://huggingface.co/openai/whisper-large-v3-turbo), int8 for [sherpa-onnx](https://huggingface.co/csukuangfj/sherpa-onnx-whisper-turbo) | Transcribes, and tells the language | MIT | 1.0 GB |
 
-With `RECOGNIZER=sensevoice`, or with `--candidates`, `pnpm models:download` also downloads a recognizer compared with Whisper by `pnpm eval:speech`, which the bot uses with `RECOGNIZER=sensevoice`:
+With `--candidates`, `pnpm models:download` also downloads the recognizers compared with Whisper by `pnpm eval:speech`, and with `RECOGNIZER=sensevoice` or `RECOGNIZER=qwen3-asr`, the one the bot then uses:
 
 | Model | What it does | License | Size |
 |-------|--------------|---------|------|
 | [SenseVoiceSmall](https://huggingface.co/FunAudioLLM/SenseVoiceSmall) by FunAudioLLM, of 2024-07-17, int8 for [sherpa-onnx](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17) | Transcribes Chinese, English, Japanese, Korean and Cantonese, and tells the language | [FunASR model license](https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE), which asks that it be named where it is used | 0.2 GB |
+| [Qwen3-ASR-0.6B](https://huggingface.co/Qwen/Qwen3-ASR-0.6B), int8 for [sherpa-onnx](https://huggingface.co/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25) | Transcribes Japanese, Korean and many other languages, without telling the language | Apache-2.0 | 1.0 GB |
 
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) runs Silero VAD and Whisper on the CPU. Running them always free and always on, without this machine, is open: [#69](https://github.com/Fkinds/discord-aitranslate-bot/issues/69).
 
@@ -353,6 +354,14 @@ With `RECOGNIZER=sensevoice`, SenseVoiceSmall hears what was said, after Silero 
 
 - **It tells among the languages it knows:** Chinese, English, Japanese, Korean and Cantonese. It cannot be told a pair, as Whisper is. With a pair, a language it heard that is neither of the two is taken for the one its letters are in: Korean for hangul, Japanese for kana, or for kanji when the pair has no Chinese, as SenseVoice takes a short utterance in kanji alone, such as 了解, for Chinese. What was said in another language, such as Spanish, is not heard as that language.
 - **Its license:** the [FunASR model license](https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE) asks that SenseVoiceSmall by FunAudioLLM be named where it is used, which the bot does in its log at startup, and says the model is "provided for reference and learning purposes only". Whether your use falls within that is for you to judge; the bot uses Whisper unless you set `RECOGNIZER=sensevoice`.
+
+### Hearing with Qwen3-ASR
+
+With `RECOGNIZER=qwen3-asr`, Qwen3-ASR-0.6B hears what was said, after Silero VAD, in place of Whisper. Run `pnpm models:download` once first. It is a candidate, measured against Whisper in [#195](https://github.com/Fkinds/discord-aitranslate-bot/issues/195). In a first try on a Mac with an M4 Pro, it took about 0.1 s for each second of speech read aloud, where Whisper took 0.2 s, and 0.4 s for an utterance of 3 s, where Whisper took 1.1 s, for Whisper takes about 0.8 s for even the shortest.
+
+- **It tells no language:** Qwen3-ASR writes the language before what was said, but sherpa-onnx takes it off. The letters of what was heard tell it: Korean for hangul, Japanese for kana, or with a pair, for kanji when the pair has no Chinese. What is written in Latin letters or numbers alone is in no language that the bot knows, nor is kanji alone in a session of one language. TranslateGemma translates such an utterance into nothing, so nothing is posted; Claude translates it into each language of the session.
+- **It hears among the languages it knows:** it cannot be told a pair, as Whisper is.
+- **No words are dropped:** the words nobody said that are dropped from Whisper's (#97) are what Whisper learnt from subtitles.
 
 ### When Claude Fails
 
@@ -443,7 +452,7 @@ The speech models of the recognizer `RECOGNIZER` names are not in `MODELS_DIR`:
 | Command | What it does |
 |---------|--------------|
 | `pnpm run build` | Compile the TypeScript in `src/` into `dist/` |
-| `pnpm models:download` | Download the speech models into `MODELS_DIR`, and check them; with `TRANSLATOR=translategemma`, have Ollama pull the model too; with `RECOGNIZER=sensevoice` or `--candidates`, also the recognizers `pnpm eval:speech` compares |
+| `pnpm models:download` | Download the speech models into `MODELS_DIR`, and check them; with `TRANSLATOR=translategemma`, have Ollama pull the model too; with `RECOGNIZER=sensevoice` or `qwen3-asr`, also that recognizer's; with `--candidates`, every recognizer `pnpm eval:speech` compares |
 | `pnpm eval:speech <dir>` | Measure how well Whisper, or another recognizer, hears recorded utterances or a dataset (see [Measuring Transcription](#measuring-transcription)) |
 | `pnpm eval:fleurs <dir>` | Take sentences read out in Japanese and Korean from FLEURS, for `pnpm eval:speech` |
 | `pnpm eval:translation <dir>` | Have several models on Ollama translate the same sentences, to judge them blind (see [Comparing Translations](#comparing-translations)) |
@@ -482,7 +491,7 @@ For each sentence, it shows what each recognizer heard, three ways, or of a data
 
 It writes them to `speech-results.md` in the directory, and for each recognizer, way and language, it gives the character error rate, the share of sentences of which nothing was written, the share heard in the right language, and the time it took for each second of speech; and for each recognizer, the most memory it took. The character error rate ignores spaces and punctuation, but counts kana written as kanji, such as 行きました for いきました, as errors.
 
-- **`--recognizers whisper,sensevoice`:** the recognizers to compare; Whisper, the bot's, by default. SenseVoice needs `pnpm models:download --candidates`, and cannot be told a pair: it tells among the languages it knows. Each runs in a process of its own, so that the memory it takes is measured alone, with the same 4 threads the bot gives Whisper.
+- **`--recognizers whisper,sensevoice,qwen3-asr`:** the recognizers to compare; Whisper, the bot's, by default. SenseVoice and Qwen3-ASR need `pnpm models:download --candidates`, and cannot be told a pair: they tell among the languages they know. Qwen3-ASR tells no language, so only the letters tell it: **any** finds none for it. Each runs in a process of its own, so that the memory it takes is measured alone, with the same 4 threads the bot gives Whisper.
 
 ### Comparing Translations
 

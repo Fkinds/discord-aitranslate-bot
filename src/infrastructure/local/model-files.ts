@@ -1,3 +1,5 @@
+import type { RecognizerKind } from '../config';
+
 /**
  * A file that a local model needs, as its source published it at a fixed
  * version, so that every download gets the same bytes.
@@ -140,10 +142,30 @@ export const QWEN3_ASR_MODEL = {
 
 /**
  * The files of the recognizers compared with Whisper by `pnpm eval:speech`,
- * which `pnpm models:download --candidates` downloads too, as it does with
- * RECOGNIZER=sensevoice. The bot uses SenseVoice with RECOGNIZER=sensevoice.
+ * which `pnpm models:download --candidates` downloads too. The bot uses
+ * SenseVoice with RECOGNIZER=sensevoice, and Qwen3-ASR with
+ * RECOGNIZER=qwen3-asr; without --candidates, `pnpm models:download`
+ * downloads only the one RECOGNIZER names.
  */
 export const CANDIDATE_MODEL_FILES: readonly ModelFile[] = Object.freeze([
   ...Object.values(SENSEVOICE_MODEL),
   ...Object.values(QWEN3_ASR_MODEL),
 ]);
+
+/** The files each recognizer RECOGNIZER names needs: Silero VAD's, and its own. */
+export const RECOGNIZER_MODEL_FILES: Readonly<Record<RecognizerKind, readonly ModelFile[]>> = Object.freeze({
+  whisper: LOCAL_MODEL_FILES,
+  sensevoice: Object.freeze([...Object.values(VAD_MODEL), ...Object.values(SENSEVOICE_MODEL)]),
+  'qwen3-asr': Object.freeze([...Object.values(VAD_MODEL), ...Object.values(QWEN3_ASR_MODEL)]),
+});
+
+/**
+ * The files for `pnpm models:download` to download, each once: Whisper's,
+ * which `pnpm eval:speech` compares the others with, and those of the
+ * recognizer RECOGNIZER names; with `candidates`, those of every recognizer it
+ * compares too.
+ */
+export function modelFilesToDownload(recognizer: RecognizerKind, candidates: boolean): readonly ModelFile[] {
+  const files = [...LOCAL_MODEL_FILES, ...RECOGNIZER_MODEL_FILES[recognizer], ...(candidates ? CANDIDATE_MODEL_FILES : [])];
+  return [...new Map(files.map((file) => [file.path, file])).values()];
+}
