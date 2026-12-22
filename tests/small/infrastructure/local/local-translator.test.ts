@@ -96,7 +96,7 @@ describe('LocalTranslator', () => {
     expect(textTranslator.requests).toEqual([]);
   });
 
-  it('has Whisper tell what was said between the two languages of a pair alone', async () => {
+  it('has the recognizer tell what was said between the two languages of a pair alone', async () => {
     recognizer.heard = heardAs('안녕하세요', 'ko');
 
     await translator.translate(SPEECH, JA_KO);
@@ -104,7 +104,7 @@ describe('LocalTranslator', () => {
     expect(recognizer.among).toEqual([['ja', 'ko']]);
   });
 
-  it('has Whisper tell what was said among any language with one language, in which anything may be said', async () => {
+  it('has the recognizer tell what was said among any language with one language, in which anything may be said', async () => {
     recognizer.heard = heardAs('Hello', 'en');
 
     await translator.translate(SPEECH, TranslationLanguages.of(JA));

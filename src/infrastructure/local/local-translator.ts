@@ -63,7 +63,7 @@ export class LocalTranslator implements Translator {
       async () => {
         this.giveUpIfLate(endedAt);
         const startedAt = this.clock().getTime();
-        const heard = await this.recognizer.recognize(audio, whisperLanguagesFor(languages)).catch((error: unknown) => {
+        const heard = await this.recognizer.recognize(audio, languagesToHearAmong(languages)).catch((error: unknown) => {
           throw new TranslationFailed(`Hearing the speech failed: ${error instanceof Error ? error.message : String(error)}`, {
             cause: error,
           });
@@ -113,9 +113,9 @@ export interface LocalTranslatorOptions {
 }
 
 /**
- * The languages for Whisper to tell what was said among: those of a pair; any,
- * for one language, in which anything may be said.
+ * The languages for the recognizer to tell what was said among: those of a
+ * pair; any, for one language, in which anything may be said.
  */
-function whisperLanguagesFor(languages: TranslationLanguages): readonly LanguageCode[] {
+function languagesToHearAmong(languages: TranslationLanguages): readonly LanguageCode[] {
   return languages.isPair ? languages.languages : [];
 }
