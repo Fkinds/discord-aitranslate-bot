@@ -477,7 +477,7 @@ The test environment holds tests to this: a small test that opens a connection, 
 
 To tell whether a change makes the bot hear better, measure it on recordings of real speech, as Discord sends it:
 
-1. Write the sentences to read in `sentences.tsv`, in a directory outside the repository: one a line, the language and the text separated by a tab, such as `ja` and `ちょっと待って`.
+1. Write the sentences to read in `sentences.tsv`, in a directory outside the repository: one a line, the language and the text separated by a tab, such as `ja` and `ちょっと待って`. Write the language as a tag of the language alone, without a region or a script (`zh`, not `zh-TW`), as the bot writes it: `jv` for Javanese, which Whisper calls `jw`, and `fil` for Tagalog, which it calls `tl`.
 2. Set `RECORD_SPEECH_OF` to your Discord user ID and `RECORDINGS_DIR` to that directory, and start the bot. It records your utterances alone.
 3. Run `/translate-join` with the languages of the sentences, and read them out in order, leaving 3 seconds or more between sentences.
 4. Run `pnpm eval:speech <dir>`. It groups the recordings into sentences by the pauses between them (`--gap-ms`, 1500 by default), and stops if their count is not that of the sentences. The pair of languages is that of the sentences; for sentences in one language, read by one speaker, give the session's pair with `--pair`, such as `--pair ja,ko`.

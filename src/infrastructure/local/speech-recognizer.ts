@@ -7,7 +7,7 @@ import { SpeechAudio } from '../../usecases/ports/speech-audio';
 export interface Heard {
   /** What was said, word for word; empty when no speech was heard. */
   readonly text: string;
-  /** The language the recognizer heard, by its code such as "ja"; null when no speech was heard, or the recognizer does not tell. */
+  /** The language the recognizer heard, by the tag LanguageCode gives it, such as "ja"; null when no speech was heard, or the recognizer does not tell. */
   readonly language: string | null;
   /** How long the stretches of speech found in it last, in milliseconds; 0 when none was found. */
   readonly speechMs: number;
@@ -25,7 +25,7 @@ export interface Heard {
 export interface HeardStretch {
   /** What was written, word for word; empty when nothing was. */
   readonly text: string;
-  /** The language it was heard in, by its code such as "ja"; null when not known. */
+  /** The language it was heard in, by the tag LanguageCode gives it, such as "ja"; null when not known. */
   readonly language: string | null;
   /** How many samples the stretch lasts, at SpeechAudio.SAMPLE_RATE_HZ. */
   readonly samples: number;
@@ -51,11 +51,13 @@ export function heardIn(stretches: readonly HeardStretch[], drops: (text: string
   return { text: kept.map((stretch) => stretch.text).join(' '), language: longest.language, ...speech, discarded };
 }
 
-/** Hears what was said in speech, and in which language. */
+/** Hears what was said in speech, and, when it can tell, in which language. */
 export interface SpeechRecognizer {
   /**
-   * @param among the languages to tell what was said among; any language the
-   *   recognizer knows when there are none.
+   * @param among the languages what was said is likely to be in, as a hint;
+   *   none when it may be in any language. A recognizer may tell what was
+   *   said among them alone, or not heed them, so that the language it gives
+   *   may be another one, or null: the caller matches it with the session's.
    */
   recognize(audio: SpeechAudio, among?: readonly LanguageCode[]): Promise<Heard>;
 }
