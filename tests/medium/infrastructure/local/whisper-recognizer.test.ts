@@ -2,15 +2,9 @@ import { describe, it, expect, beforeAll } from '@jest/globals';
 import { LanguageCode } from '../../../../src/domain/language-code';
 import { WhisperRecognizer } from '../../../../src/infrastructure/local/whisper-recognizer';
 import { SpeechAudio } from '../../../../src/usecases/ports/speech-audio';
+import { pcm } from '../../../support/audio';
 import { LOCAL_MODEL_TIMEOUT_MS, localModelsDir } from '../../../support/local-models';
 import { recordedSpeech } from '../../../support/recording';
-
-/** Seconds of 16-bit PCM at 16 kHz, each sample made by `sample`. */
-function pcm(seconds: number, sample: (index: number) => number): Uint8Array {
-  const bytes = Buffer.alloc(Math.round(seconds * SpeechAudio.SAMPLE_RATE_HZ) * 2);
-  for (let i = 0; i < bytes.length / 2; i++) bytes.writeInt16LE(sample(i), i * 2);
-  return bytes;
-}
 
 /** The speech played `times` as fast, by linear interpolation, so its pitch rises too. */
 function fasterBy(times: number, speech: SpeechAudio): SpeechAudio {

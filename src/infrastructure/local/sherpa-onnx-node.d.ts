@@ -62,11 +62,25 @@ declare module 'sherpa-onnx-node' {
     readonly useInverseTextNormalization?: number;
   }
 
+  /**
+   * Qwen3-ASR's model files. The package's JavaScript has no JSDoc for them;
+   * these are the names its native addon reads at 2.0.4.
+   */
+  export interface OfflineQwen3AsrModelConfig {
+    readonly convFrontend: string;
+    readonly encoder: string;
+    readonly decoder: string;
+    /** The directory of its tokenizer, which holds vocab.json, merges.txt and tokenizer_config.json. */
+    readonly tokenizer: string;
+  }
+
   export interface OfflineRecognizerConfig {
     readonly modelConfig: {
-      /** The one model to recognize with: Whisper or SenseVoice. */
+      /** The one model to recognize with: Whisper, SenseVoice or Qwen3-ASR. */
       readonly whisper?: OfflineWhisperModelConfig;
       readonly senseVoice?: OfflineSenseVoiceModelConfig;
+      readonly qwen3Asr?: OfflineQwen3AsrModelConfig;
+      /** The model's tokens; "" for Qwen3-ASR, which reads its tokenizer instead. */
       readonly tokens: string;
       readonly numThreads?: number;
       readonly provider?: string;
@@ -76,7 +90,7 @@ declare module 'sherpa-onnx-node' {
 
   export interface OfflineRecognizerResult {
     readonly text: string;
-    /** The language heard: "ja" from Whisper, "<|ja|>" from SenseVoice. */
+    /** The language heard: "ja" from Whisper, "<|ja|>" from SenseVoice, always "" from Qwen3-ASR. */
     readonly lang: string;
   }
 
