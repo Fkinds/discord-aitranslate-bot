@@ -10,7 +10,6 @@ import {
   type Translator,
 } from '../../usecases/ports/translator';
 import { languageByScript, languageOfPairByScript } from './language-by-script';
-import { translatesInto } from './languages';
 import { SerialQueue } from './serial-queue';
 import type { TextTranslator, TranslatedText } from './text-translator';
 import { languageHeard, spokenLanguageAmong, type SpeechRecognizer } from './speech-recognizer';
@@ -113,7 +112,10 @@ export interface LocalTranslatorOptions {
   readonly maxWaitMs: number;
 }
 
-/** The languages for Whisper to tell what was said among: those of a pair that it knows; any, for one language. */
+/**
+ * The languages for Whisper to tell what was said among: those of a pair; any,
+ * for one language, in which anything may be said.
+ */
 function whisperLanguagesFor(languages: TranslationLanguages): readonly LanguageCode[] {
-  return languages.isPair && languages.languages.every(translatesInto) ? languages.languages : [];
+  return languages.isPair ? languages.languages : [];
 }
