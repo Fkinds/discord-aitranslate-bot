@@ -1,7 +1,7 @@
 import { describe, it, expect } from '@jest/globals';
 import { LanguageCode } from '../../../../src/domain/language-code';
 import { TranslationLanguages } from '../../../../src/domain/translation-languages';
-import { heardIn, type HeardStretch, spokenLanguageAmong } from '../../../../src/infrastructure/local/whisper-recognizer';
+import { heardIn, type HeardStretch, spokenLanguageAmong } from '../../../../src/infrastructure/local/speech-recognizer';
 
 const JA = LanguageCode.of('ja');
 const KO = LanguageCode.of('ko');

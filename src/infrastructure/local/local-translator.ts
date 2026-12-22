@@ -13,7 +13,7 @@ import { languageByScript, languageOfPairByScript } from './language-by-script';
 import { translatesInto } from './languages';
 import { SerialQueue } from './serial-queue';
 import type { TextTranslator, TranslatedText } from './text-translator';
-import { languageHeard, spokenLanguageAmong, type SpeechRecognizer } from './whisper-recognizer';
+import { languageHeard, spokenLanguageAmong, type SpeechRecognizer } from './speech-recognizer';
 
 /**
  * Hears speech on this machine, then has it translated: the recognizer
