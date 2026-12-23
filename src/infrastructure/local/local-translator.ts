@@ -9,7 +9,7 @@ import {
   type SpeechTranslation,
   type Translator,
 } from '../../usecases/ports/translator';
-import { languageByScript, languageOfPairByScript } from './language-by-script';
+import { languageByScriptAmong } from './language-by-script';
 import { SerialQueue } from './serial-queue';
 import type { TextTranslator, TranslatedText } from './text-translator';
 import { spokenLanguageAmong, type SpeechRecognizer } from './speech-recognizer';
@@ -24,10 +24,10 @@ import { spokenLanguageAmong, type SpeechRecognizer } from './speech-recognizer'
  * With a pair of languages, Whisper tells what was said between the two of
  * them alone, so that a short utterance is not taken for a third language;
  * with one language, anything may be said, in any language. The letters of
- * what was heard then correct the language, where they tell Japanese and
- * Korean apart (languageByScript). With a pair, a language heard that is
- * neither of the two is then taken for the one of them its letters are in
- * (languageOfPairByScript), as SenseVoice cannot be told the two.
+ * what was heard then correct the language (languageByScriptAmong), where
+ * they tell Japanese and Korean apart; with a pair, a language heard that is
+ * neither of the two is then taken for the one of them its letters are in,
+ * as SenseVoice cannot be told the two.
  *
  * The recognizer hears one utterance at a time, and the text translator translates
  * one at a time, each in the order they came, so that the next utterance is
@@ -83,10 +83,7 @@ export class LocalTranslator implements Translator {
     );
     if (heard.text === '') return { original: '', spokenLanguage: null, translations: [] };
 
-    const byScript = languageByScript(heard.text, heard.language);
-    const language = languages.isPair
-      ? languageOfPairByScript(heard.text, byScript, languages.languages)
-      : byScript;
+    const language = languageByScriptAmong(heard.text, heard.language, languages);
     const spokenLanguage = spokenLanguageAmong(languages, language);
     const targets = languages.targetsFor(spokenLanguage);
     // Even with nothing to translate, it waits its turn, so as to be done in the order they came.

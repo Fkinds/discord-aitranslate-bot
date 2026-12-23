@@ -1,6 +1,11 @@
 import { describe, it, expect } from '@jest/globals';
 import { LanguageCode } from '../../../../src/domain/language-code';
-import { languageByScript, languageOfPairByScript } from '../../../../src/infrastructure/local/language-by-script';
+import { TranslationLanguages } from '../../../../src/domain/translation-languages';
+import {
+  languageByScript,
+  languageByScriptAmong,
+  languageOfPairByScript,
+} from '../../../../src/infrastructure/local/language-by-script';
 
 const languageOf = (tag: string | null) => (tag === null ? null : LanguageCode.of(tag));
 
@@ -10,6 +15,14 @@ const byScript = (text: string, heard: string | null) => languageByScript(text, 
 /** The tag of the language languageOfPairByScript gives, for the tags of the one heard and of the pair. */
 const ofPair = (text: string, heard: string | null, pair: readonly string[]) =>
   languageOfPairByScript(text, languageOf(heard), pair.map((tag) => LanguageCode.of(tag)))?.tag ?? null;
+
+/** The tag of the language languageByScriptAmong gives, for the tags of the one heard and of the session's languages. */
+const among = (text: string, heard: string | null, [first, second]: readonly [string, string?]) =>
+  languageByScriptAmong(
+    text,
+    languageOf(heard),
+    TranslationLanguages.of(LanguageCode.of(first), second === undefined ? undefined : LanguageCode.of(second))
+  )?.tag ?? null;
 
 describe('languageByScript', () => {
   it.each([
@@ -77,5 +90,17 @@ describe('languageOfPairByScript', () => {
     expect(ofPair('你好', 'yue', ['ja', 'zh'])).toBe('yue');
     expect(ofPair('你好', 'zh', ['ja', 'zh-TW'])).toBe('zh');
     expect(ofPair('了解です', 'yue', ['ja', 'zh'])).toBe('ja');
+  });
+});
+
+describe('languageByScriptAmong', () => {
+  it('corrects the language by the letters, and then takes kanji alone for the language of a pair', () => {
+    expect(among('了解', 'zh', ['ja', 'ko'])).toBe('ja');
+    expect(among('고마워', 'ja', ['ja', 'ko'])).toBe('ko');
+  });
+
+  it('corrects the language by the letters alone with one language, in which anything may be said', () => {
+    expect(among('了解', 'zh', ['ja'])).toBe('zh');
+    expect(among('고마워', 'ja', ['ja'])).toBe('ko');
   });
 });
