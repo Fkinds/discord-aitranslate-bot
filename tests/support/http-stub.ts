@@ -24,6 +24,8 @@ export interface StubResponse {
    * the body) with 206 and those bytes, as a server that serves ranges does.
    */
   readonly ranges?: boolean;
+  /** Headers to send besides the content type, such as Content-Range. */
+  readonly headers?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -78,18 +80,23 @@ export class HttpStub {
         const from = Number(/^bytes=(\d+)-$/.exec(req.headers.range ?? '')?.[1] ?? Number.NaN);
         if (response.body instanceof Uint8Array && response.ranges && from < response.body.length) {
           res.writeHead(206, {
+            ...response.headers,
             'content-type': 'application/octet-stream',
             'content-range': `bytes ${from}-${response.body.length - 1}/${response.body.length}`,
           });
           res.end(response.body.subarray(from));
         } else if (response.body instanceof Uint8Array && response.cutAfter !== undefined) {
-          res.writeHead(response.status, { 'content-type': 'application/octet-stream', 'content-length': response.body.length });
+          res.writeHead(response.status, {
+            ...response.headers,
+            'content-type': 'application/octet-stream',
+            'content-length': response.body.length,
+          });
           res.write(response.body.subarray(0, response.cutAfter), () => res.socket?.destroy());
         } else if (response.body instanceof Uint8Array) {
-          res.writeHead(response.status, { 'content-type': 'application/octet-stream' });
+          res.writeHead(response.status, { ...response.headers, 'content-type': 'application/octet-stream' });
           res.end(response.body);
         } else {
-          res.writeHead(response.status, { 'content-type': 'application/json' });
+          res.writeHead(response.status, { ...response.headers, 'content-type': 'application/json' });
           res.end(JSON.stringify(response.body));
         }
       };
