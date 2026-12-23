@@ -1,5 +1,15 @@
 import { describe, it, expect } from '@jest/globals';
+import { LanguageCode } from '../../../../src/domain/language-code';
 import { languageByScript, languageOfPairByScript } from '../../../../src/infrastructure/local/language-by-script';
+
+const languageOf = (tag: string | null) => (tag === null ? null : LanguageCode.of(tag));
+
+/** The tag of the language languageByScript gives, for the tag of the one heard. */
+const byScript = (text: string, heard: string | null) => languageByScript(text, languageOf(heard))?.tag ?? null;
+
+/** The tag of the language languageOfPairByScript gives, for the tags of the one heard and of the pair. */
+const ofPair = (text: string, heard: string | null, pair: readonly string[]) =>
+  languageOfPairByScript(text, languageOf(heard), pair.map((tag) => LanguageCode.of(tag)))?.tag ?? null;
 
 describe('languageByScript', () => {
   it.each([
@@ -9,7 +19,7 @@ describe('languageByScript', () => {
     ['katakana Whisper took for English', 'エイ', 'en', 'ja'],
     ['kana and kanji Whisper took for Chinese', '明日って何時集合だっけ', 'zh', 'ja'],
   ])('corrects the language by the letters: %s', (_, text, heard, expected) => {
-    expect(languageByScript(text, heard)).toBe(expected);
+    expect(byScript(text, heard)).toBe(expected);
   });
 
   it.each([
@@ -18,17 +28,17 @@ describe('languageByScript', () => {
     ['a language Whisper heard right', '안녕하세요', 'ko'],
     ['nothing in either script', '...', 'vi'],
   ])('keeps the language Whisper heard for %s', (_, text, heard) => {
-    expect(languageByScript(text, heard)).toBe(heard);
+    expect(byScript(text, heard)).toBe(heard);
   });
 
   it('goes by the script there is more of, when there are both', () => {
-    expect(languageByScript('오늘 ゲーム 몇 시야?', 'ja')).toBe('ko');
-    expect(languageByScript('今日 김 さんと話した', 'ko')).toBe('ja');
+    expect(byScript('오늘 ゲーム 몇 시야?', 'ja')).toBe('ko');
+    expect(byScript('今日 김 さんと話した', 'ko')).toBe('ja');
   });
 
   it('keeps the language Whisper heard when there is as much of each, or when it heard none', () => {
-    expect(languageByScript('가あ', 'zh')).toBe('zh');
-    expect(languageByScript('', null)).toBeNull();
+    expect(byScript('가あ', 'zh')).toBe('zh');
+    expect(byScript('', null)).toBeNull();
   });
 });
 
@@ -43,29 +53,29 @@ describe('languageOfPairByScript', () => {
     ['hangul and kanji', '김 了解', 'zh', 'ko'],
     ['kanji with no language heard', '了解', null, 'ja'],
   ])('takes %s for the language of the pair it is written in', (_, text, heard, expected) => {
-    expect(languageOfPairByScript(text, heard, JA_KO)).toBe(expected);
+    expect(ofPair(text, heard, JA_KO)).toBe(expected);
   });
 
   it('keeps a language of the pair that was heard, whatever the letters', () => {
-    expect(languageOfPairByScript('了解', 'ko', JA_KO)).toBe('ko');
-    expect(languageOfPairByScript('네', 'ja', JA_KO)).toBe('ja');
+    expect(ofPair('了解', 'ko', JA_KO)).toBe('ko');
+    expect(ofPair('네', 'ja', JA_KO)).toBe('ja');
   });
 
   it.each([
     ['Latin letters', 'OK', 'en'],
     ['nothing in any of the scripts', '...', 'zh'],
   ])('keeps the language heard for %s, to be translated into both', (_, text, heard) => {
-    expect(languageOfPairByScript(text, heard, JA_KO)).toBe(heard);
+    expect(ofPair(text, heard, JA_KO)).toBe(heard);
   });
 
   it('takes no letters for a language the pair does not have', () => {
-    expect(languageOfPairByScript('了解', 'zh', ['ko', 'en'])).toBe('zh');
-    expect(languageOfPairByScript('네', 'zh', ['ja', 'en'])).toBe('zh');
+    expect(ofPair('了解', 'zh', ['ko', 'en'])).toBe('zh');
+    expect(ofPair('네', 'zh', ['ja', 'en'])).toBe('zh');
   });
 
   it('leaves kanji alone to the language heard when the pair has Chinese, in which it may be said', () => {
-    expect(languageOfPairByScript('你好', 'yue', ['ja', 'zh'])).toBe('yue');
-    expect(languageOfPairByScript('你好', 'zh', ['ja', 'zh-TW'])).toBe('zh');
-    expect(languageOfPairByScript('了解です', 'yue', ['ja', 'zh'])).toBe('ja');
+    expect(ofPair('你好', 'yue', ['ja', 'zh'])).toBe('yue');
+    expect(ofPair('你好', 'zh', ['ja', 'zh-TW'])).toBe('zh');
+    expect(ofPair('了解です', 'yue', ['ja', 'zh'])).toBe('ja');
   });
 });

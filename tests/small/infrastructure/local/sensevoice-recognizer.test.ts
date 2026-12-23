@@ -8,21 +8,21 @@ describe('languageOf', () => {
     ['<|yue|>', 'yue'],
     ['<|de|>', 'de'],
   ])('takes the language SenseVoice names as %s by its tag, %j', (lang, tag) => {
-    expect(languageOf(lang)).toBe(tag);
+    expect(languageOf(lang)?.tag).toBe(tag);
   });
 
   it.each([
     ['<|jw|>', 'jv'],
     ['<|tl|>', 'fil'],
   ])('takes the language it names by a code of Whisper\'s as %s by the tag LanguageCode gives it, %j', (lang, tag) => {
-    expect(languageOf(lang)).toBe(tag);
+    expect(languageOf(lang)?.tag).toBe(tag);
   });
 
   it.each([
     ['<|minnan|>', 'nan'],
     ['<|wuyu|>', 'wuu'],
   ])('takes the language it names by a name of its own, %s, by its tag in BCP 47, %j', (lang, tag) => {
-    expect(languageOf(lang)).toBe(tag);
+    expect(languageOf(lang)?.tag).toBe(tag);
   });
 
   it.each([['<|nospeech|>'], ['<|dialect|>'], ['<|zh/en|>'], ['<|en/zh|>'], ['<|withitn|>'], ['<|woitn|>']])(

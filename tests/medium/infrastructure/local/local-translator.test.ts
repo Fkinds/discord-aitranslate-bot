@@ -54,7 +54,7 @@ describe('LocalTranslator, with Whisper and Claude', () => {
       const translation = await translator.translate(recordedSpeech(), TranslationLanguages.of(JA, KO));
 
       expect(translation.original).toMatch(/岩田さんの車/);
-      expect(translation.spokenLanguage).toBe(JA);
+      expect(translation.spokenLanguage).toEqual(JA);
       expect(translation.translations).toEqual([{ language: KO, text: '우리는 이와타 씨의 차를 타고 갔습니다.' }]);
       const sent = JSON.parse(api.requests[0]!.body) as { messages: Array<{ content: string }> };
       expect(sent.messages[0]?.content).toMatch(/^Translate into Korean \(ko\)\.\n\n<text>\n.*岩田さんの車.*\n<\/text>$/s);

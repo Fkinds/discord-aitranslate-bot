@@ -12,7 +12,7 @@ import {
 import { languageByScript, languageOfPairByScript } from './language-by-script';
 import { SerialQueue } from './serial-queue';
 import type { TextTranslator, TranslatedText } from './text-translator';
-import { languageHeard, spokenLanguageAmong, type SpeechRecognizer } from './speech-recognizer';
+import { spokenLanguageAmong, type SpeechRecognizer } from './speech-recognizer';
 
 /**
  * Hears speech on this machine, then has it translated: the recognizer
@@ -85,7 +85,7 @@ export class LocalTranslator implements Translator {
 
     const byScript = languageByScript(heard.text, heard.language);
     const language = languages.isPair
-      ? languageOfPairByScript(heard.text, byScript, languages.languages.map((language) => language.tag))
+      ? languageOfPairByScript(heard.text, byScript, languages.languages)
       : byScript;
     const spokenLanguage = spokenLanguageAmong(languages, language);
     const targets = languages.targetsFor(spokenLanguage);
@@ -93,7 +93,7 @@ export class LocalTranslator implements Translator {
     const translations = await this.translating.run(
       async (): Promise<readonly TranslatedText[]> => {
         this.giveUpIfLate(endedAt);
-        return targets.length === 0 ? [] : this.translator.translate(heard.text, languageHeard(language), targets);
+        return targets.length === 0 ? [] : this.translator.translate(heard.text, language, targets);
       },
       (waitedMs) => this.logger.info('Translating an utterance after waiting for those before it', { waitedMs })
     );

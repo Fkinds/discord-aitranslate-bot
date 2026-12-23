@@ -2,8 +2,8 @@ import type { LanguageCode } from '../../domain/language-code';
 
 /**
  * The languages the bot handles when it transcribes with Whisper: those
- * offered in the commands, which Whisper names by these tags
- * (spokenLanguageAmong), with the English names prompts give them.
+ * offered in the commands, by their tags, with the English names prompts
+ * give them.
  */
 const ENGLISH_NAMES: ReadonlyMap<string, string> = new Map([
   ['ja', 'Japanese'],

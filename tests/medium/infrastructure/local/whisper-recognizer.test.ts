@@ -43,7 +43,7 @@ describe('WhisperRecognizer, with the local models', () => {
       const audio = recordedSpeech();
       const heard = await recognizer.recognize(audio);
 
-      expect(heard.language).toBe('ja');
+      expect(heard.language?.tag).toBe('ja');
       expect(heard.text).toMatch(/岩田さんの車/);
       // The speech found is the recording, but for the silence around it.
       expect(heard.stretches).toBeGreaterThan(0);
@@ -58,8 +58,8 @@ describe('WhisperRecognizer, with the local models', () => {
     async () => {
       const [ja, ko, en] = ['ja', 'ko', 'en'].map((tag) => LanguageCode.of(tag)) as [LanguageCode, LanguageCode, LanguageCode];
 
-      expect((await recognizer.recognize(recordedSpeech(), [ja, ko])).language).toBe('ja');
-      expect(['ko', 'en']).toContain((await recognizer.recognize(recordedSpeech(), [ko, en])).language);
+      expect((await recognizer.recognize(recordedSpeech(), [ja, ko])).language?.tag).toBe('ja');
+      expect(['ko', 'en']).toContain((await recognizer.recognize(recordedSpeech(), [ko, en])).language?.tag);
     },
     LOCAL_MODEL_TIMEOUT_MS
   );
@@ -82,7 +82,7 @@ describe('WhisperRecognizer, with the local models', () => {
 
       const heard = await recognizer.recognize(SpeechAudio.fromPcm(Buffer.concat([speech, pause, speech])));
 
-      expect(heard.language).toBe('ja');
+      expect(heard.language?.tag).toBe('ja');
       expect(heard.text).toMatch(/岩田さんの車.* .*岩田さんの車/);
     },
     LOCAL_MODEL_TIMEOUT_MS
