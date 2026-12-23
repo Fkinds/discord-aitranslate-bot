@@ -1,5 +1,8 @@
 import { describe, it, expect, beforeAll } from '@jest/globals';
-import { SenseVoiceRecognizer } from '../../../../src/infrastructure/local/sensevoice-recognizer';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { SENSEVOICE_MODEL } from '../../../../src/infrastructure/local/model-files';
+import { SENSEVOICE_NAMES, SenseVoiceRecognizer } from '../../../../src/infrastructure/local/sensevoice-recognizer';
 import { SpeechAudio } from '../../../../src/usecases/ports/speech-audio';
 import { candidateModelsDir, LOCAL_MODEL_TIMEOUT_MS } from '../../../support/local-models';
 import { recordedSpeech } from '../../../support/recording';
@@ -37,4 +40,17 @@ describe('SenseVoiceRecognizer', () => {
     },
     LOCAL_MODEL_TIMEOUT_MS
   );
+});
+
+// The names of the vocabulary of SenseVoice-Small from the candidate models, which model-files.ts pins by its hash.
+describe('SENSEVOICE_NAMES', () => {
+  it('has each name its vocabulary writes as it does a language\'s, and no other', async () => {
+    const tokens = await readFile(path.join(candidateModelsDir(), ...SENSEVOICE_MODEL.tokens.path.split('/')), 'utf8');
+    const names = tokens
+      .split('\n')
+      .map((line) => line.split(' ')[0]!)
+      .filter((token) => /^<\|[a-z/]+\|>$/.test(token));
+
+    expect([...SENSEVOICE_NAMES.keys()].sort()).toEqual(names.sort());
+  });
 });
