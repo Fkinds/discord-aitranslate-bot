@@ -9,33 +9,15 @@ import {
   requestFor,
 } from '../../../../src/infrastructure/claude/claude-text-translator';
 import { TranslationFailed } from '../../../../src/usecases/ports/translator';
+import { answer, failure, limitReached, LOW_BALANCE } from '../../../support/anthropic-responses';
 import { FakeLogger } from '../../../support/fakes/fake-logger';
-import { HttpStub, type StubResponse } from '../../../support/http-stub';
+import { HttpStub } from '../../../support/http-stub';
 
 const JA = LanguageCode.of('ja');
 const KO = LanguageCode.of('ko');
 const EN = LanguageCode.of('en');
 const TEXT = '私たちは岩田さんの車でいきました。';
 
-/** A Messages API answer whose text is `text`. */
-const answer = (text: string): StubResponse => ({
-  status: 200,
-  body: {
-    id: 'msg_1',
-    type: 'message',
-    role: 'assistant',
-    model: 'claude-haiku-5-5',
-    content: [{ type: 'text', text }],
-    stop_reason: 'end_turn',
-    stop_sequence: null,
-    stop_details: null,
-    usage: { input_tokens: 120, output_tokens: 30 },
-  },
-});
-const failure = (status: number, type: string): StubResponse => ({
-  status,
-  body: { type: 'error', error: { type, message: type } },
-});
 /**
  * How long a request may take: long enough for the Anthropic SDK's first
  * request on a busy CI runner, which took over 200 ms. The tests of a
@@ -88,7 +70,7 @@ describe('ClaudeTextTranslator over HTTP', () => {
   });
 
   it('tries again after a server error', async () => {
-    api.respond(failure(529, 'overloaded_error'), REPLY);
+    api.respond(failure(529, 'overloaded_error', 'Overloaded'), REPLY);
 
     await expect(translator.translate(TEXT, JA, [KO, EN])).resolves.toHaveLength(2);
     expect(api.requests).toHaveLength(2);
@@ -103,27 +85,27 @@ describe('ClaudeTextTranslator over HTTP', () => {
   });
 
   it('gives up after 3 attempts', async () => {
-    api.respond(failure(500, 'api_error'), failure(500, 'api_error'), failure(500, 'api_error'));
+    api.respond(failure(500, 'api_error', 'Internal server error'), failure(500, 'api_error', 'Internal server error'), failure(500, 'api_error', 'Internal server error'));
 
-    await expect(translator.translate(TEXT, JA, [KO])).rejects.toThrow('Translating with Claude failed: HTTP 500 (api_error)');
+    await expect(translator.translate(TEXT, JA, [KO])).rejects.toThrow('Translating with Claude failed: HTTP 500 (api_error): Internal server error');
     expect(api.requests).toHaveLength(3);
   });
 
-  it('gives up at once on HTTP 400', async () => {
-    api.respond(failure(400, 'invalid_request_error'));
+  it('gives up at once on HTTP 400, saying what the API said, such as that the credit balance is too low', async () => {
+    api.respond(failure(400, 'invalid_request_error', LOW_BALANCE));
 
     const error = await translator.translate(TEXT, JA, [KO]).catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(TranslationFailed);
-    expect((error as Error).message).toBe('Translating with Claude failed: HTTP 400 (invalid_request_error)');
+    expect((error as Error).message).toBe(`Translating with Claude failed: HTTP 400 (invalid_request_error): ${LOW_BALANCE}`);
     expect(api.requests).toHaveLength(1);
   });
 
   it('gives up at once on HTTP 401, saying what to do', async () => {
-    api.respond(failure(401, 'authentication_error'));
+    api.respond(failure(401, 'authentication_error', 'invalid x-api-key'));
 
     await expect(translator.translate(TEXT, JA, [KO])).rejects.toThrow(
-      `Translating with Claude failed: HTTP 401 (authentication_error): ${CREDENTIALS_HINT}`
+      `Translating with Claude failed: HTTP 401 (authentication_error): invalid x-api-key; ${CREDENTIALS_HINT}`
     );
     expect(api.requests).toHaveLength(1);
   });
@@ -142,30 +124,54 @@ describe('ClaudeTextTranslator.checkAccess over HTTP', () => {
     await api.stop();
   });
 
-  it('asks once for the model the translations use, and finds access granted', async () => {
-    api.respond({ status: 200, body: { type: 'model', id: 'claude-haiku-5-5', display_name: 'Claude Haiku 5.5' } });
+  it('asks once to translate a word, as the translations do, and finds access granted, whatever the answer', async () => {
+    api.respond(answer('not what was asked for'));
 
     expect(await translator.checkAccess()).toEqual({ kind: 'granted' });
     expect(api.requests.map((request) => [request.method, request.url, request.headers.authorization])).toEqual([
-      ['GET', '/v1/models/claude-haiku-5-5', 'Bearer test-key'],
+      ['POST', '/v1/messages', 'Bearer test-key'],
     ]);
+    expect(JSON.parse(api.requests[0]!.body)).toEqual(requestFor('Hello', [JA]));
+  });
+
+  it('finds access refused when the credit balance is too low', async () => {
+    api.respond(failure(400, 'invalid_request_error', LOW_BALANCE));
+
+    expect(await translator.checkAccess()).toEqual({ kind: 'refused', reason: `HTTP 400 (invalid_request_error): ${LOW_BALANCE}` });
+  });
+
+  it('finds access refused when the monthly spend limit is reached, without asking again', async () => {
+    api.respond(limitReached('enforced_spend_limit_reached', 'Monthly spend limit reached'), REPLY);
+
+    expect(await translator.checkAccess()).toEqual({
+      kind: 'refused',
+      reason: 'HTTP 429 (rate_limit_error, enforced_spend_limit_reached): Monthly spend limit reached',
+    });
+    expect(api.requests).toHaveLength(1);
+  });
+
+  it('finds Claude unreachable on a rate limit, which may pass, without asking again', async () => {
+    api.respond(failure(429, 'rate_limit_error', 'Rate limited'), REPLY);
+
+    expect(await translator.checkAccess()).toEqual({ kind: 'unreachable', reason: 'HTTP 429 (rate_limit_error): Rate limited' });
+    expect(api.requests).toHaveLength(1);
   });
 
   it.each([
-    [401, 'authentication_error', `HTTP 401 (authentication_error): ${CREDENTIALS_HINT}`],
-    [403, 'permission_error', 'HTTP 403 (permission_error)'],
-    [404, 'not_found_error', 'HTTP 404 (not_found_error)'],
-  ])('finds access refused on HTTP %i', async (status, type, reason) => {
-    api.respond(failure(status, type));
+    [401, 'authentication_error', 'invalid x-api-key', `HTTP 401 (authentication_error): invalid x-api-key; ${CREDENTIALS_HINT}`],
+    [403, 'permission_error', 'Permission denied', 'HTTP 403 (permission_error): Permission denied'],
+    [404, 'not_found_error', 'model: claude-haiku-5-5', 'HTTP 404 (not_found_error): model: claude-haiku-5-5'],
+  ])('finds access refused on HTTP %i', async (status, type, message, reason) => {
+    api.respond(failure(status, type, message));
 
     expect(await translator.checkAccess()).toEqual({ kind: 'refused', reason });
     expect(api.requests).toHaveLength(1);
   });
 
   it('finds Claude unreachable on a server error, without asking again', async () => {
-    api.respond(failure(500, 'api_error'), REPLY);
+    api.respond(failure(500, 'api_error', 'Internal server error'), REPLY);
 
-    expect(await translator.checkAccess()).toEqual({ kind: 'unreachable', reason: 'HTTP 500 (api_error)' });
+    expect(await translator.checkAccess()).toEqual({ kind: 'unreachable', reason: 'HTTP 500 (api_error): Internal server error' });
     expect(api.requests).toHaveLength(1);
   });
 

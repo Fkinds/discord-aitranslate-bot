@@ -12,6 +12,7 @@ import {
   translationsFrom,
 } from '../../../../src/infrastructure/claude/claude-text-translator';
 import { TranslationFailed } from '../../../../src/usecases/ports/translator';
+import { errorBody, LOW_BALANCE } from '../../../support/anthropic-responses';
 
 const JA = LanguageCode.of('ja');
 const KO = LanguageCode.of('ko');
@@ -97,25 +98,59 @@ describe('translationsFrom', () => {
   });
 });
 
-/** The error the SDK throws for an answer with `status`. */
-const anAnswerOf = (status: number, type: string) =>
-  Anthropic.APIError.generate(status, { type: 'error', error: { type, message: type } }, undefined, new Headers());
+/** The error the SDK throws for an answer with `status`, whose error says `message`, if given. */
+const anAnswerOf = (status: number, type: string, message?: string) =>
+  Anthropic.APIError.generate(status, { type: 'error', error: { type, ...(message === undefined ? {} : { message }) } }, undefined, new Headers());
+
+/** The body of a 429 whose error has `code`, which the SDK throws as the class it gives the code. */
+const aLimitOf = (code: string, message: string) => errorBody('rate_limit_error', message, code);
 
 describe('accessFrom', () => {
   it.each([
     ['a failed connection', new Anthropic.APIConnectionError({}), 'could not connect to the API'],
     ['a timeout', new Anthropic.APIConnectionTimeoutError(), 'the request timed out'],
-    ['HTTP 429', anAnswerOf(429, 'rate_limit_error'), 'HTTP 429 (rate_limit_error)'],
-    ['HTTP 500', anAnswerOf(500, 'api_error'), 'HTTP 500 (api_error)'],
-    ['HTTP 529', anAnswerOf(529, 'overloaded_error'), 'HTTP 529 (overloaded_error)'],
+    ['HTTP 429', anAnswerOf(429, 'rate_limit_error', 'Rate limited'), 'HTTP 429 (rate_limit_error): Rate limited'],
+    [
+      'HTTP 429 for a ramp limit',
+      new Anthropic.RampLimitExceededError(429, aLimitOf('ramp_limit_exceeded', 'Usage grew too fast'), undefined, new Headers()),
+      'HTTP 429 (rate_limit_error, ramp_limit_exceeded): Usage grew too fast',
+    ],
+    ['HTTP 500', anAnswerOf(500, 'api_error', 'Internal server error'), 'HTTP 500 (api_error): Internal server error'],
+    ['HTTP 529, saying nothing', anAnswerOf(529, 'overloaded_error'), 'HTTP 529 (overloaded_error)'],
   ])('finds Claude unreachable, which may pass, after %s', (_case, error, reason) => {
     expect(accessFrom(error)).toEqual({ kind: 'unreachable', reason });
   });
 
   it.each([
-    ['HTTP 401, with what to do', anAnswerOf(401, 'authentication_error'), `HTTP 401 (authentication_error): ${CREDENTIALS_HINT}`],
-    ['HTTP 403', anAnswerOf(403, 'permission_error'), 'HTTP 403 (permission_error)'],
-    ['HTTP 404', anAnswerOf(404, 'not_found_error'), 'HTTP 404 (not_found_error)'],
+    [
+      'HTTP 401, with what to do',
+      anAnswerOf(401, 'authentication_error', 'invalid x-api-key'),
+      `HTTP 401 (authentication_error): invalid x-api-key; ${CREDENTIALS_HINT}`,
+    ],
+    ['HTTP 401, saying nothing', anAnswerOf(401, 'authentication_error'), `HTTP 401 (authentication_error): ${CREDENTIALS_HINT}`],
+    ['a low credit balance', anAnswerOf(400, 'invalid_request_error', LOW_BALANCE), `HTTP 400 (invalid_request_error): ${LOW_BALANCE}`],
+    [
+      'the monthly spend limit',
+      new Anthropic.EnforcedSpendLimitReachedError(
+        429,
+        aLimitOf('enforced_spend_limit_reached', 'Monthly spend limit reached'),
+        undefined,
+        new Headers()
+      ),
+      'HTTP 429 (rate_limit_error, enforced_spend_limit_reached): Monthly spend limit reached',
+    ],
+    [
+      'the spend limit of the contract',
+      new Anthropic.ContractSpendLimitReachedError(
+        429,
+        aLimitOf('contract_spend_limit_reached', 'Contract spend limit reached'),
+        undefined,
+        new Headers()
+      ),
+      'HTTP 429 (rate_limit_error, contract_spend_limit_reached): Contract spend limit reached',
+    ],
+    ['HTTP 403', anAnswerOf(403, 'permission_error', 'Permission denied'), 'HTTP 403 (permission_error): Permission denied'],
+    ['HTTP 404', anAnswerOf(404, 'not_found_error', 'model: claude-x'), 'HTTP 404 (not_found_error): model: claude-x'],
     ['no credentials', new Error('Could not resolve authentication method'), 'Could not resolve authentication method'],
   ])('finds Claude refused, which asking again will not change, after %s', (_case, error, reason) => {
     expect(accessFrom(error)).toEqual({ kind: 'refused', reason });
