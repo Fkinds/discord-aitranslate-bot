@@ -17,6 +17,13 @@ export interface StubResponse {
   readonly delayMs?: number;
   /** Close the connection instead of answering, as a server that went away does. */
   readonly hangUp?: boolean;
+  /** Send this many bytes of the body, as bytes, then close the connection, as a download cut off is. */
+  readonly cutAfter?: number;
+  /**
+   * Answer a request for the bytes from N on (Range: bytes=N-, with N within
+   * the body) with 206 and those bytes, as a server that serves ranges does.
+   */
+  readonly ranges?: boolean;
 }
 
 /**
@@ -68,7 +75,17 @@ export class HttpStub {
           res.socket?.destroy();
           return;
         }
-        if (response.body instanceof Uint8Array) {
+        const from = Number(/^bytes=(\d+)-$/.exec(req.headers.range ?? '')?.[1] ?? Number.NaN);
+        if (response.body instanceof Uint8Array && response.ranges && from < response.body.length) {
+          res.writeHead(206, {
+            'content-type': 'application/octet-stream',
+            'content-range': `bytes ${from}-${response.body.length - 1}/${response.body.length}`,
+          });
+          res.end(response.body.subarray(from));
+        } else if (response.body instanceof Uint8Array && response.cutAfter !== undefined) {
+          res.writeHead(response.status, { 'content-type': 'application/octet-stream', 'content-length': response.body.length });
+          res.write(response.body.subarray(0, response.cutAfter), () => res.socket?.destroy());
+        } else if (response.body instanceof Uint8Array) {
           res.writeHead(response.status, { 'content-type': 'application/octet-stream' });
           res.end(response.body);
         } else {
