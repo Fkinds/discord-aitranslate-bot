@@ -7,7 +7,7 @@ import { DomainError } from './domain/shared/domain-error';
 import { TranslationLanguages } from './domain/translation-languages';
 import { fromWav } from './infrastructure/audio/wav';
 import { isRecognizerKind, readModelsConfig } from './infrastructure/config';
-import { recordingIn, sentencesIn, takesOf, type Recording, type Sentence } from './infrastructure/evaluation/recordings';
+import { languagesOf, recordingIn, sentencesIn, takesOf, type Recording, type Sentence } from './infrastructure/evaluation/recordings';
 import { type Hearing, summariesOf } from './infrastructure/evaluation/speech-summary';
 import { languageByScript, languageByScriptAmong } from './infrastructure/local/language-by-script';
 import { LOCAL_RECOGNIZERS } from './infrastructure/local/local-recognizers';
@@ -102,7 +102,7 @@ async function hearAll(recognizer: SpeechRecognizer, material: Material, pair: T
     };
     for (const way of material.ways) {
       const heard = await ways[way]();
-      hearings[way]!.push({ language: sentence.language, said: sentence.text, speechMs: whole.durationMs, ...heard });
+      hearings[way]!.push({ language: sentence.language.tag, said: sentence.text, speechMs: whole.durationMs, ...heard });
     }
   }
   return hearings;
@@ -148,9 +148,7 @@ function pairNamedBy(tags: readonly string[]): TranslationLanguages | null {
  */
 function pairOf(sentences: readonly Sentence[], given: TranslationLanguages | undefined): TranslationLanguages | null {
   if (given !== undefined) return given;
-  const languages = [
-    ...new Map(sentences.map(({ language }) => LanguageCode.of(language)).map((language) => [language.tag, language])).values(),
-  ];
+  const languages = languagesOf(sentences);
   return languages.length === 2 ? TranslationLanguages.of(languages[0]!, languages[1]!) : null;
 }
 
@@ -204,7 +202,7 @@ async function evaluate(dir: string, names: readonly string[], gapMs: number, gi
       const hearing = reports.get(name)!.hearings[way]![i]!;
       return cell(hearing.heard, hearing.heardLanguage);
     });
-    lines.push(`| ${i + 1} | ${cell(sentence.text, sentence.language)} | ${cells.join(' | ')} |`);
+    lines.push(`| ${i + 1} | ${cell(sentence.text, sentence.language.tag)} | ${cells.join(' | ')} |`);
   }
 
   const summary = [

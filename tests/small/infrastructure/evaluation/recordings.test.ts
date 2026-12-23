@@ -1,6 +1,7 @@
 import { describe, it, expect } from '@jest/globals';
+import { LanguageCode } from '../../../../src/domain/language-code';
 import { recordingNameFor } from '../../../../src/infrastructure/discord/speech-recorder';
-import { recordingIn, sentencesIn, takesOf, type Recording } from '../../../../src/infrastructure/evaluation/recordings';
+import { languagesOf, recordingIn, sentencesIn, takesOf, type Recording } from '../../../../src/infrastructure/evaluation/recordings';
 
 /** A recording from `start` to `end` seconds after 14:25:00. */
 const recording = (start: number, end: number): Recording => ({
@@ -40,16 +41,19 @@ describe('takesOf', () => {
   });
 });
 
+const JA = LanguageCode.of('ja');
+const KO = LanguageCode.of('ko');
+
 describe('sentencesIn', () => {
   it('reads one sentence a line, its language and its text separated by a tab, skipping blanks and comments', () => {
     expect(sentencesIn('# Japanese\nja\tちょっと待って\n\nko\t지금 갈게 \r\n')).toEqual([
-      { language: 'ja', text: 'ちょっと待って' },
-      { language: 'ko', text: '지금 갈게' },
+      { language: JA, text: 'ちょっと待って' },
+      { language: KO, text: '지금 갈게' },
     ]);
   });
 
-  it('takes each language in the canonical form of its tag, as the language a recognizer heard is', () => {
-    expect(sentencesIn('JA\tはい\ntl\tOo\nzh-hant-tw\t好\n').map(({ language }) => language)).toEqual(['ja', 'fil', 'zh-Hant-TW']);
+  it('reads each language as a LanguageCode, as the language a recognizer heard is', () => {
+    expect(sentencesIn('JA\tはい\ntl\tOo\nzh-hant-tw\t好\n').map(({ language }) => language.tag)).toEqual(['ja', 'fil', 'zh-Hant-TW']);
   });
 
   it('refuses a language that is not a language tag, saying which sentence', () => {
@@ -62,12 +66,18 @@ describe('sentencesIn', () => {
 
   it('reads the WAVE file of a sentence from a dataset, after another tab', () => {
     expect(sentencesIn('ja\t岩田さんの車で行きました\tja/1.wav\nko\t네\n')).toEqual([
-      { language: 'ja', text: '岩田さんの車で行きました', audio: 'ja/1.wav' },
-      { language: 'ko', text: '네' },
+      { language: JA, text: '岩田さんの車で行きました', audio: 'ja/1.wav' },
+      { language: KO, text: '네' },
     ]);
   });
 
   it('refuses a line of more than three columns, saying which', () => {
     expect(() => sentencesIn('ja\tはい\t1.wav\tmore')).toThrow('Sentence 1 has more than three columns: ja\tはい\t1.wav\tmore');
+  });
+});
+
+describe('languagesOf', () => {
+  it('gives each language once, in the order the languages first come, however the tags were written', () => {
+    expect(languagesOf(sentencesIn('ko\t네\nja\tはい\nKO\t응\nja\tうん\n'))).toEqual([KO, JA]);
   });
 });
