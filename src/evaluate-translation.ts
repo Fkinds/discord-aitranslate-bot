@@ -1,9 +1,9 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import dotenv from 'dotenv';
-import { LanguageCode } from './domain/language-code';
+import type { LanguageCode } from './domain/language-code';
 import { blindOrder } from './infrastructure/evaluation/blind';
-import { sentencesIn, type Sentence } from './infrastructure/evaluation/recordings';
+import { languagesOf, sentencesIn, type Sentence } from './infrastructure/evaluation/recordings';
 import { allTheSame, type Variant, variantName, variantsOf } from './infrastructure/evaluation/variants';
 import { englishNameOf } from './infrastructure/local/languages';
 import type { TextTranslator } from './infrastructure/local/text-translator';
@@ -81,9 +81,9 @@ interface Translation {
 
 async function evaluate(dir: string, models: readonly string[], back: boolean, glossary: Glossary | undefined): Promise<void> {
   const sentences = sentencesIn(await readFile(path.join(dir, 'sentences.tsv'), 'utf8'));
-  const languages = [...new Set(sentences.map((sentence) => sentence.language))];
+  const languages = languagesOf(sentences);
   if (languages.length !== 2) throw new Error(`sentences.tsv must be in two languages, got ${languages.join(', ')}`);
-  const other = (sentence: Sentence) => LanguageCode.of(languages.find((language) => language !== sentence.language)!);
+  const other = (sentence: Sentence) => languages.find((language) => !language.equals(sentence.language))!;
 
   const ollama = new OllamaClient(ollamaUrlFrom(process.env.OLLAMA_HOST || undefined), OLLAMA_OPTIONS);
   const backTranslator = new TranslateGemmaTextTranslator(ollama, BACK_MODEL, new CountingLogger());
@@ -103,7 +103,7 @@ async function evaluate(dir: string, models: readonly string[], back: boolean, g
     console.log(`Translating ${sentences.length} sentences with ${variantName(variant)}`);
     const translations: Translation[] = [];
     for (const sentence of sentences) {
-      const from = LanguageCode.of(sentence.language);
+      const from = sentence.language;
       const started = performance.now();
       const [translated] = await translator.translate(sentence.text, from, [other(sentence)]);
       const ms = performance.now() - started;
@@ -123,7 +123,7 @@ async function evaluate(dir: string, models: readonly string[], back: boolean, g
       const returned: Translation[] = [];
       for (const [i, translation] of translations.entries()) {
         const sentence = sentences[i]!;
-        const [translatedBack] = await backTranslator.translate(translation.text, other(sentence), [LanguageCode.of(sentence.language)]);
+        const [translatedBack] = await backTranslator.translate(translation.text, other(sentence), [sentence.language]);
         returned.push({ ...translation, back: translatedBack?.text ?? '' });
       }
       results.set(name, returned);
@@ -144,7 +144,7 @@ async function evaluate(dir: string, models: readonly string[], back: boolean, g
   for (const [i, sentence] of sentences.entries()) {
     const order = blindOrder(names.length, i + 1);
     const translations = names.map((name) => results.get(name)![i]!);
-    blind.push(`## ${i + 1}. ${sentence.language} → ${other(sentence).tag}\n\n${sentence.text}\n`);
+    blind.push(`## ${i + 1}. ${sentence.language.tag} → ${other(sentence).tag}\n\n${sentence.text}\n`);
     if (allTheSame(translations.map((translation) => translation.text))) {
       // Nothing to tell between them, so nothing to judge.
       same++;
@@ -153,7 +153,7 @@ async function evaluate(dir: string, models: readonly string[], back: boolean, g
       for (const [place, index] of order.entries()) blind.push(`- **${letters[place]}:** ${shown(translations[index]!)}`);
     }
     blind.push('');
-    const terms = glossary?.termsIn(sentence.text, LanguageCode.of(sentence.language), other(sentence)) ?? [];
+    const terms = glossary?.termsIn(sentence.text, sentence.language, other(sentence)) ?? [];
     const found = terms.map(({ said, translation }) => `${said} → ${translation}`).join(', ') || '—';
     key.push(`| ${i + 1} | ${order.map((index) => names[index]).join(' | ')} |${glossary ? ` ${found} |` : ''}`);
   }
