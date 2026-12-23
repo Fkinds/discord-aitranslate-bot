@@ -3,11 +3,13 @@ import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import { LanguageCode } from './domain/language-code';
+import { DomainError } from './domain/shared/domain-error';
+import { TranslationLanguages } from './domain/translation-languages';
 import { fromWav } from './infrastructure/audio/wav';
 import { isRecognizerKind, readModelsConfig } from './infrastructure/config';
 import { recordingIn, sentencesIn, takesOf, type Recording, type Sentence } from './infrastructure/evaluation/recordings';
 import { type Hearing, summariesOf } from './infrastructure/evaluation/speech-summary';
-import { languageByScript } from './infrastructure/local/language-by-script';
+import { languageByScript, languageByScriptAmong } from './infrastructure/local/language-by-script';
 import { LOCAL_RECOGNIZERS } from './infrastructure/local/local-recognizers';
 import type { SpeechRecognizer } from './infrastructure/local/speech-recognizer';
 import { SpeechAudio } from './usecases/ports/speech-audio';
@@ -83,16 +85,20 @@ async function materialIn(dir: string, gapMs: number): Promise<Material> {
 }
 
 /** Hear the sentences with one recognizer, each of the ways. */
-async function hearAll(recognizer: SpeechRecognizer, material: Material, pair: readonly LanguageCode[]): Promise<Report['hearings']> {
+async function hearAll(recognizer: SpeechRecognizer, material: Material, pair: TranslationLanguages | null): Promise<Report['hearings']> {
+  const among = pair?.languages ?? [];
+  // As the bot corrects the language heard: among the pair, or as in a session of one language with none.
+  const asTheBot = (text: string, heard: LanguageCode | null) =>
+    pair === null ? languageByScript(text, heard) : languageByScriptAmong(text, heard, pair);
   const hearings: Partial<Record<Way, Hearing[]>> = {};
   for (const way of material.ways) hearings[way] = [];
   for (const [i, sentence] of material.sentences.entries()) {
     const utterances = material.utterances[i]!;
     const whole = SpeechAudio.fromPcm(Buffer.concat(utterances.map((audio) => audio.pcm)));
     const ways: Record<Way, () => Promise<Omit<Hearing, 'language' | 'said' | 'speechMs'>>> = {
-      pair: () => hear(recognizer, utterances, pair, true),
-      any: () => hear(recognizer, utterances, [], false),
-      whole: () => hear(recognizer, [whole], pair, true),
+      pair: () => hear(recognizer, utterances, among, asTheBot),
+      any: () => hear(recognizer, utterances, [], (_text, heard) => heard),
+      whole: () => hear(recognizer, [whole], among, asTheBot),
     };
     for (const way of material.ways) {
       const heard = await ways[way]();
@@ -106,7 +112,7 @@ async function hear(
   recognizer: SpeechRecognizer,
   utterances: readonly SpeechAudio[],
   among: readonly LanguageCode[],
-  byScript: boolean
+  languageOf: (text: string, heard: LanguageCode | null) => LanguageCode | null
 ): Promise<Omit<Hearing, 'language' | 'said' | 'speechMs'>> {
   const started = performance.now();
   const parts = [];
@@ -118,19 +124,38 @@ async function hear(
     (a, b) => (a === undefined || b.text.length > a.text.length ? b : a),
     undefined
   );
-  const language = longest?.language ?? null;
-  const heardLanguage = byScript ? languageByScript(text, language) : language;
-  return { heard: text, heardLanguage: heardLanguage?.tag ?? null, ms };
+  return { heard: text, heardLanguage: languageOf(text, longest?.language ?? null)?.tag ?? null, ms };
 }
 
-/** The pair of languages the sentences are heard between: theirs when they are in two, or the one given; none otherwise. */
-function pairOf(sentences: readonly Sentence[], given: readonly string[] | undefined): LanguageCode[] {
-  const tags = given ?? [...new Set(sentences.map((sentence) => sentence.language))];
-  return tags.length === 2 ? tags.map((tag) => LanguageCode.of(tag)) : [];
+/**
+ * The pair --pair names, or none when it names no pair of a session: when it
+ * is not two tags, has one that is not a language, or names one language twice.
+ */
+function pairNamedBy(tags: readonly string[]): TranslationLanguages | null {
+  if (tags.length !== 2) return null;
+  try {
+    return TranslationLanguages.of(LanguageCode.of(tags[0]!), LanguageCode.of(tags[1]!));
+  } catch (error) {
+    if (error instanceof DomainError) return null;
+    throw error;
+  }
+}
+
+/**
+ * The pair of languages the sentences are heard between: the one given, or
+ * theirs when they are in two; none otherwise, as in a session of one
+ * language, such as for sentences in one language written two ways, "ja" and "JA".
+ */
+function pairOf(sentences: readonly Sentence[], given: TranslationLanguages | undefined): TranslationLanguages | null {
+  if (given !== undefined) return given;
+  const languages = [
+    ...new Map(sentences.map(({ language }) => LanguageCode.of(language)).map((language) => [language.tag, language])).values(),
+  ];
+  return languages.length === 2 ? TranslationLanguages.of(languages[0]!, languages[1]!) : null;
 }
 
 /** In a process of its own: hear the sentences with one recognizer, and tell the parent. */
-async function child(name: string, dir: string, gapMs: number, given: readonly string[] | undefined): Promise<void> {
+async function child(name: string, dir: string, gapMs: number, given: TranslationLanguages | undefined): Promise<void> {
   const material = await materialIn(dir, gapMs);
   const config = readModelsConfig(process.env, process.cwd());
   if (!isRecognizerKind(name)) throw new Error(`No recognizer is named ${JSON.stringify(name)}`);
@@ -157,10 +182,10 @@ function inProcessOfItsOwn(name: string, args: readonly string[]): Promise<Repor
   });
 }
 
-async function evaluate(dir: string, names: readonly string[], gapMs: number, given: readonly string[] | undefined, args: readonly string[]) {
+async function evaluate(dir: string, names: readonly string[], gapMs: number, given: TranslationLanguages | undefined, args: readonly string[]) {
   const material = await materialIn(dir, gapMs);
   const pair = pairOf(material.sentences, given);
-  console.log(pair.length === 2 ? `Hearing between ${pair.join(' and ')}` : 'Hearing among every language: no pair');
+  console.log(pair === null ? 'Hearing among every language: no pair' : `Hearing between ${pair.languages.join(' and ')}`);
 
   const reports = new Map<string, Report>();
   for (const name of names) {
@@ -220,12 +245,13 @@ async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const valueOf = (flag: string) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
   const gapMs = Number(valueOf('--gap-ms') ?? DEFAULT_GAP_MS);
-  const pair = valueOf('--pair')?.split(',');
+  const pairTags = valueOf('--pair')?.split(',');
+  const pair = pairTags === undefined ? undefined : pairNamedBy(pairTags);
   const names = (valueOf('--recognizers') ?? 'whisper').split(',').filter(Boolean);
   const values = new Set(['--gap-ms', '--pair', '--recognizers', '--child'].map((flag) => args.indexOf(flag) + 1).filter((i) => i > 0));
   const dir = args.find((arg, i) => !arg.startsWith('--') && !values.has(i));
   const unknown = names.filter((name) => !isRecognizerKind(name));
-  if (!dir || !Number.isFinite(gapMs) || (pair !== undefined && pair.length !== 2) || names.length === 0 || unknown.length > 0) {
+  if (!dir || !Number.isFinite(gapMs) || pair === null || names.length === 0 || unknown.length > 0) {
     console.error(USAGE);
     process.exit(2);
   }
