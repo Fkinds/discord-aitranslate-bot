@@ -1,13 +1,8 @@
-import { execFile } from 'node:child_process';
-import { createWriteStream } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
-import type { ReadableStream } from 'node:stream/web';
-import { promisify } from 'node:util';
 import { toWav } from './infrastructure/audio/wav';
+import { downloadResuming, extractTarGz } from './infrastructure/evaluation/archive-download';
 import {
   FLEURS_LANGUAGES,
   FLEURS_REVISION,
@@ -16,11 +11,15 @@ import {
   sampleOf,
   speechFromFloatWav,
 } from './infrastructure/evaluation/fleurs';
+import type { Logger } from './usecases/ports/logger';
 
 /** How many utterances of different sentences to take of each language. */
 const DEFAULT_COUNT = 100;
 /** How many times to try to download an archive, going on from where the last try stopped. */
 const DOWNLOAD_ATTEMPTS = 5;
+
+/** What the downloads tell, written on the console as the rest of eval:fleurs writes. */
+const CONSOLE: Logger = { error: console.error, warn: console.log, info: console.log, debug: () => undefined };
 
 const USAGE = `Usage: pnpm eval:fleurs <directory> [--count <n>]
 
@@ -32,38 +31,7 @@ Downloads each language's transcript and audio archive (0.4 GB for Japanese,
   ja/<id>.wav, ko/<id>.wav  each utterance as 16-bit mono at 16 kHz
   sentences.tsv             each sentence's language, text and WAVE file`;
 
-/**
- * Download `url` into `file`. A download cut off is taken up again where it
- * stopped, with an HTTP range request (RFC 9110), up to DOWNLOAD_ATTEMPTS
- * tries in all: the archives are hundreds of megabytes, and the connection
- * to them was reset before the end in a trial.
- */
-async function download(url: string, file: string): Promise<void> {
-  for (let attempt = 1; ; attempt++) {
-    const have = await stat(file).then(({ size }) => size, () => 0);
-    try {
-      const response = await fetch(url, have > 0 ? { headers: { Range: `bytes=${have}-` } } : {});
-      if (response.status === 416) return; // Nothing is left to download.
-      if (!(response.ok && response.body)) throw new Error(`Downloading ${url} failed: HTTP ${response.status}`);
-      // A server that ignores the range sends the whole file again.
-      const flags = response.status === 206 ? 'a' : 'w';
-      await pipeline(Readable.fromWeb(response.body as ReadableStream<Uint8Array>), createWriteStream(file, { flags }));
-      return;
-    } catch (error) {
-      if (attempt === DOWNLOAD_ATTEMPTS) throw error;
-      console.log(`Downloading ${url} stopped (${error instanceof Error ? error.message : String(error)}); going on, try ${attempt + 1}`);
-    }
-  }
-}
-
-/** Extract `members` of the gzipped tar archive at `url` into `dir`, with the system's tar. */
-async function extract(url: string, members: readonly string[], dir: string): Promise<void> {
-  const archive = path.join(dir, 'archive.tar.gz');
-  await download(url, archive);
-  await promisify(execFile)('tar', ['-xzf', archive, '-C', dir, ...members], { maxBuffer: 16 * 1024 * 1024 });
-}
-
-async function takeFleurs(dir: string, count: number): Promise<void> {
+async function takeFleurs(dir: string, count: number, logger: Logger): Promise<void> {
   const lines = [
     `# FLEURS (Google, CC BY 4.0), test split, revision ${FLEURS_REVISION}: https://huggingface.co/datasets/google/fleurs`,
     `# The first ${count} utterances of different sentences of each language, for pnpm eval:speech.`,
@@ -76,8 +44,10 @@ async function takeFleurs(dir: string, count: number): Promise<void> {
 
     const archive = await mkdtemp(path.join(tmpdir(), `fleurs-${fleurs}-`));
     try {
-      await extract(
-        fleursUrl(`data/${fleurs}/audio/test.tar.gz`),
+      const tarball = path.join(archive, 'archive.tar.gz');
+      await downloadResuming(fleursUrl(`data/${fleurs}/audio/test.tar.gz`), tarball, { logger, attempts: DOWNLOAD_ATTEMPTS });
+      await extractTarGz(
+        tarball,
         sample.map(({ file }) => `test/${file}`),
         archive
       );
@@ -104,7 +74,7 @@ async function main(): Promise<void> {
     console.error(USAGE);
     process.exit(2);
   }
-  await takeFleurs(path.resolve(dir), count);
+  await takeFleurs(path.resolve(dir), count, CONSOLE);
 }
 
 main().catch((error: unknown) => {
