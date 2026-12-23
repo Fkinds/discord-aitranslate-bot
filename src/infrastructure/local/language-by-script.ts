@@ -1,4 +1,5 @@
 import { LanguageCode } from '../../domain/language-code';
+import type { TranslationLanguages } from '../../domain/translation-languages';
 
 const JA = LanguageCode.of('ja');
 const KO = LanguageCode.of('ko');
@@ -47,6 +48,17 @@ export function languageOfPairByScript(
   const kanjiIsJapanese = KANJI.test(text) && !pair.some(({ tag }) => tag === 'zh' || tag.startsWith('zh-'));
   if (has(JA) && (countOf(KANA, text) > 0 || kanjiIsJapanese)) return JA;
   return heard;
+}
+
+/**
+ * The language of what was heard, by its letters, among the session's
+ * languages, as the bot takes it: corrected where the letters tell Japanese
+ * and Korean apart (languageByScript), and with a pair, taken for the one of
+ * the two its letters are in when it is neither (languageOfPairByScript).
+ */
+export function languageByScriptAmong(text: string, heard: LanguageCode | null, languages: TranslationLanguages): LanguageCode | null {
+  const byScript = languageByScript(text, heard);
+  return languages.isPair ? languageOfPairByScript(text, byScript, languages.languages) : byScript;
 }
 
 function countOf(pattern: RegExp, text: string): number {
