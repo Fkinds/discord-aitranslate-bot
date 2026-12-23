@@ -1,7 +1,14 @@
 import { describe, it, expect } from '@jest/globals';
 import { LanguageCode } from '../../../../src/domain/language-code';
 import { recordingNameFor } from '../../../../src/infrastructure/discord/speech-recorder';
-import { languagesOf, recordingIn, sentencesIn, takesOf, type Recording } from '../../../../src/infrastructure/evaluation/recordings';
+import {
+  languagesOf,
+  recordingIn,
+  sentenceList,
+  sentencesIn,
+  takesOf,
+  type Recording,
+} from '../../../../src/infrastructure/evaluation/recordings';
 
 /** A recording from `start` to `end` seconds after 14:25:00. */
 const recording = (start: number, end: number): Recording => ({
@@ -79,5 +86,31 @@ describe('sentencesIn', () => {
 describe('languagesOf', () => {
   it('gives each language once, in the order the languages first come, however the tags were written', () => {
     expect(languagesOf(sentencesIn('ko\t네\nja\tはい\nKO\t응\nja\tうん\n'))).toEqual([KO, JA]);
+  });
+});
+
+describe('sentenceList', () => {
+  const sentences = [
+    { language: JA, text: '岩田さんの車で行きました', audio: 'ja/1.wav' },
+    { language: KO, text: '네' },
+  ];
+
+  it('writes the comments, then one sentence a line, as sentencesIn reads them back', () => {
+    const list = sentenceList(sentences, ['FLEURS, test split']);
+    expect(list).toBe('# FLEURS, test split\nja\t岩田さんの車で行きました\tja/1.wav\nko\t네\n');
+    expect(sentencesIn(list)).toEqual(sentences);
+  });
+
+  it.each([
+    ['a tab in a text', { language: JA, text: 'はい\tいいえ' }, 'would be read back otherwise'],
+    ['a line break in a file', { language: JA, text: 'はい', audio: 'ja/\n1.wav' }, 'would be read back otherwise'],
+    ['space around a text, which sentencesIn trims', { language: JA, text: '\u3000はい' }, 'would be read back otherwise'],
+    ['a file with no name, which sentencesIn drops', { language: JA, text: 'はい', audio: '' }, 'has a WAVE file with no name'],
+  ])('refuses %s', (_case, sentence, problem) => {
+    expect(() => sentenceList([sentence])).toThrow(new RegExp(`^Sentence 1 ${problem}`));
+  });
+
+  it('refuses a comment with a line break', () => {
+    expect(() => sentenceList([], ['two\nlines'])).toThrow(/^A comment has a line break/);
   });
 });

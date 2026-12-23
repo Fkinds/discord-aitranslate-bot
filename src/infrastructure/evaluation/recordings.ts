@@ -73,6 +73,38 @@ export function sentencesIn(list: string): Sentence[] {
     });
 }
 
+/**
+ * The list of the sentences, as sentencesIn reads it: the comments first,
+ * each after "# ", then one sentence a line, its language, its text and, from
+ * a dataset, its WAVE file, separated by tabs. What it writes, sentencesIn
+ * reads back as the same sentences.
+ *
+ * @throws RangeError for a comment with a line break, or a text or file that
+ * sentencesIn would read back otherwise: with a tab or a line break, or
+ * space around it, which it trims, or a file with no name, which it drops.
+ */
+export function sentenceList(sentences: readonly Sentence[], comments: readonly string[] = []): string {
+  const lines = [
+    ...comments.map((comment) => {
+      if (/[\r\n]/.test(comment)) throw new RangeError(`A comment has a line break: ${JSON.stringify(comment)}`);
+      return `# ${comment}`;
+    }),
+    ...sentences.map(({ language, text, audio }, i) => {
+      if (audio === '') throw new RangeError(`Sentence ${i + 1} has a WAVE file with no name, which would be read back as none`);
+      return [language.tag, text, ...(audio === undefined ? [] : [audio])].map((column) => readBack(column, i)).join('\t');
+    }),
+  ];
+  return `${lines.join('\n')}\n`;
+}
+
+/** The column, when sentencesIn would read it back as it is. */
+function readBack(column: string, index: number): string {
+  if (/[\t\r\n]/.test(column) || column.trim() !== column) {
+    throw new RangeError(`Sentence ${index + 1} would be read back otherwise: ${JSON.stringify(column)}`);
+  }
+  return column;
+}
+
 /** The languages the sentences are in, each once, in the order they first come. */
 export function languagesOf(sentences: readonly Sentence[]): LanguageCode[] {
   return [...new Map(sentences.map(({ language }) => [language.tag, language])).values()];
