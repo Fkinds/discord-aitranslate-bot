@@ -37,8 +37,8 @@ export const WHISPER_LANGUAGES: readonly string[] = Object.freeze([
 /** Whisper's code for each language, by the tag LanguageCode gives it. */
 const WHISPER_CODES: ReadonlyMap<string, string> = new Map(WHISPER_LANGUAGES.map((code) => [LanguageCode.of(code).tag, code]));
 
-/** The tag LanguageCode gives each language, by Whisper's code. */
-const TAGS: ReadonlyMap<string, string> = new Map([...WHISPER_CODES].map(([tag, code]) => [code, tag]));
+/** Each language, by Whisper's code. */
+const LANGUAGES: ReadonlyMap<string, LanguageCode> = new Map([...WHISPER_CODES].map(([tag, code]) => [code, LanguageCode.of(tag)]));
 
 /**
  * The language candidates for Whisper to tell what was said among, as
@@ -55,15 +55,15 @@ export function languageCandidatesFor(among: readonly LanguageCode[]): string | 
 }
 
 /**
- * The tag LanguageCode gives the language Whisper named by its code, such as
- * "jv" for "jw"; null when Whisper named none.
+ * The language Whisper named by its code, such as Javanese, whose tag is "jv",
+ * for "jw"; null when Whisper named none.
  * @throws RangeError for a code Whisper does not name, which another model would.
  */
-export function languageNamedBy(code: string): string | null {
+export function languageNamedBy(code: string): LanguageCode | null {
   if (code === '') return null;
-  const tag = TAGS.get(code);
-  if (tag === undefined) throw new RangeError(`Whisper named a language by ${JSON.stringify(code)}, which is not among WHISPER_LANGUAGES`);
-  return tag;
+  const language = LANGUAGES.get(code);
+  if (language === undefined) throw new RangeError(`Whisper named a language by ${JSON.stringify(code)}, which is not among WHISPER_LANGUAGES`);
+  return language;
 }
 
 /**

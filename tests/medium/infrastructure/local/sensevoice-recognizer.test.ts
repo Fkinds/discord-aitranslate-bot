@@ -22,7 +22,7 @@ describe('SenseVoiceRecognizer', () => {
 
       const heard = await recognizer.recognize(audio);
 
-      expect(heard.language).toBe('ja');
+      expect(heard.language?.tag).toBe('ja');
       expect(heard.text).toMatch(/岩田さんの車/);
       expect(heard.stretches).toBeGreaterThan(0);
       expect(heard.speechMs).toBeLessThanOrEqual(audio.durationMs);

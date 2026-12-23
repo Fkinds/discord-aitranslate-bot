@@ -119,7 +119,8 @@ async function hear(
     undefined
   );
   const language = longest?.language ?? null;
-  return { heard: text, heardLanguage: byScript ? languageByScript(text, language) : language, ms };
+  const heardLanguage = byScript ? languageByScript(text, language) : language;
+  return { heard: text, heardLanguage: heardLanguage?.tag ?? null, ms };
 }
 
 /** The pair of languages the sentences are heard between: theirs when they are in two, or the one given; none otherwise. */

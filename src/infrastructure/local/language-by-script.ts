@@ -1,3 +1,7 @@
+import { LanguageCode } from '../../domain/language-code';
+
+const JA = LanguageCode.of('ja');
+const KO = LanguageCode.of('ko');
 const HANGUL = /\p{Script=Hangul}/gu;
 const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/gu;
 const KANJI = /\p{Script=Han}/u;
@@ -12,11 +16,11 @@ const KANJI = /\p{Script=Han}/u;
  * Whisper often names another language for a short utterance, and the
  * language decides what it is translated from and into.
  */
-export function languageByScript(text: string, heard: string | null): string | null {
+export function languageByScript(text: string, heard: LanguageCode | null): LanguageCode | null {
   const hangul = countOf(HANGUL, text);
   const kana = countOf(KANA, text);
-  if (hangul > kana) return 'ko';
-  if (kana > hangul) return 'ja';
+  if (hangul > kana) return KO;
+  if (kana > hangul) return JA;
   return heard;
 }
 
@@ -30,13 +34,18 @@ export function languageByScript(text: string, heard: string | null): string | n
  * alone, as Whisper is, and takes a short utterance in kanji alone, such as
  * 了解, for Chinese.
  *
- * @param pair the tags of the pair's languages, such as "ja" and "ko".
+ * @param pair the pair's languages, such as Japanese and Korean.
  */
-export function languageOfPairByScript(text: string, heard: string | null, pair: readonly string[]): string | null {
-  if (heard !== null && pair.includes(heard)) return heard;
-  if (pair.includes('ko') && countOf(HANGUL, text) > 0) return 'ko';
-  const kanjiIsJapanese = KANJI.test(text) && !pair.some((tag) => tag === 'zh' || tag.startsWith('zh-'));
-  if (pair.includes('ja') && (countOf(KANA, text) > 0 || kanjiIsJapanese)) return 'ja';
+export function languageOfPairByScript(
+  text: string,
+  heard: LanguageCode | null,
+  pair: readonly LanguageCode[]
+): LanguageCode | null {
+  const has = (language: LanguageCode | null) => pair.some((one) => one.equals(language));
+  if (has(heard)) return heard;
+  if (has(KO) && countOf(HANGUL, text) > 0) return KO;
+  const kanjiIsJapanese = KANJI.test(text) && !pair.some(({ tag }) => tag === 'zh' || tag.startsWith('zh-'));
+  if (has(JA) && (countOf(KANA, text) > 0 || kanjiIsJapanese)) return JA;
   return heard;
 }
 

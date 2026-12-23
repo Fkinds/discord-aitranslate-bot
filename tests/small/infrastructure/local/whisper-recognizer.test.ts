@@ -25,7 +25,7 @@ describe('languageCandidatesFor', () => {
 
   it('gives each of the languages Whisper names as its code, from the tag it names', () => {
     for (const code of WHISPER_LANGUAGES) {
-      expect(languageCandidatesFor(languages(languageNamedBy(code)!))).toBe(code);
+      expect(languageCandidatesFor([languageNamedBy(code)!])).toBe(code);
     }
   });
 });
@@ -37,7 +37,7 @@ describe('languageNamedBy', () => {
     ['jw', 'jv'],
     ['tl', 'fil'],
   ])('takes Whisper\'s %j as %j, as LanguageCode writes it', (code, tag) => {
-    expect(languageNamedBy(code)).toBe(tag);
+    expect(languageNamedBy(code)).toEqual(LanguageCode.of(tag));
   });
 
   it('is null when Whisper named no language', () => {

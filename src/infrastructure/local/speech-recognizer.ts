@@ -1,5 +1,4 @@
-import { LanguageCode } from '../../domain/language-code';
-import { DomainError } from '../../domain/shared/domain-error';
+import type { LanguageCode } from '../../domain/language-code';
 import type { TranslationLanguages } from '../../domain/translation-languages';
 import { SpeechAudio } from '../../usecases/ports/speech-audio';
 
@@ -7,8 +6,8 @@ import { SpeechAudio } from '../../usecases/ports/speech-audio';
 export interface Heard {
   /** What was said, word for word; empty when no speech was heard. */
   readonly text: string;
-  /** The language the recognizer heard, by the tag LanguageCode gives it, such as "ja"; null when no speech was heard, or the recognizer does not tell. */
-  readonly language: string | null;
+  /** The language the recognizer heard; null when no speech was heard, or the recognizer does not tell. */
+  readonly language: LanguageCode | null;
   /** How long the stretches of speech found in it last, in milliseconds; 0 when none was found. */
   readonly speechMs: number;
   /** How many stretches of speech were found in it, each heard on its own. */
@@ -25,8 +24,8 @@ export interface Heard {
 export interface HeardStretch {
   /** What was written, word for word; empty when nothing was. */
   readonly text: string;
-  /** The language it was heard in, by the tag LanguageCode gives it, such as "ja"; null when not known. */
-  readonly language: string | null;
+  /** The language it was heard in; null when not known. */
+  readonly language: LanguageCode | null;
   /** How many samples the stretch lasts, at SpeechAudio.SAMPLE_RATE_HZ. */
   readonly samples: number;
 }
@@ -67,22 +66,7 @@ export interface RecognizerOptions {
   readonly threads: number;
 }
 
-/**
- * The session's language that the recognizer heard, or null for any other
- * language. The recognizers name the languages offered in the commands by
- * their language tags, such as "ja" and "ko".
- */
-export function spokenLanguageAmong(languages: TranslationLanguages, heard: string | null): LanguageCode | null {
-  return languages.languages.find((language) => language.tag === heard) ?? null;
-}
-
-/** The language the recognizer heard, by its code; null when it is not known, or the code is not a language tag. */
-export function languageHeard(heard: string | null): LanguageCode | null {
-  if (heard === null) return null;
-  try {
-    return LanguageCode.of(heard);
-  } catch (error) {
-    if (error instanceof DomainError) return null;
-    throw error;
-  }
+/** The session's language that the recognizer heard, or null for any other language, or none. */
+export function spokenLanguageAmong(languages: TranslationLanguages, heard: LanguageCode | null): LanguageCode | null {
+  return languages.languages.find((language) => language.equals(heard)) ?? null;
 }

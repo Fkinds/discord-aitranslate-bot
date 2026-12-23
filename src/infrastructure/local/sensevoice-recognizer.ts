@@ -36,11 +36,11 @@ const NAMES_OF_NO_LANGUAGE: readonly string[] = ['zh/en', 'en/zh', 'dialect', 'n
 
 /**
  * Each name its vocabulary writes as it does a language's, such as "<|jw|>",
- * with the tag LanguageCode gives the language it names, "jv"; null for a
- * name of no one language.
+ * with the language it names, whose tag is "jv"; null for a name of no one
+ * language.
  */
-export const SENSEVOICE_NAMES: ReadonlyMap<string, string | null> = new Map<string, string | null>([
-  ...LANGUAGE_NAMES.map((name) => [`<|${name}|>`, LanguageCode.of(TAGS_OF_ITS_OWN_NAMES.get(name) ?? name).tag] as const),
+export const SENSEVOICE_NAMES: ReadonlyMap<string, LanguageCode | null> = new Map<string, LanguageCode | null>([
+  ...LANGUAGE_NAMES.map((name) => [`<|${name}|>`, LanguageCode.of(TAGS_OF_ITS_OWN_NAMES.get(name) ?? name)] as const),
   ...NAMES_OF_NO_LANGUAGE.map((name) => [`<|${name}|>`, null] as const),
 ]);
 
@@ -92,15 +92,14 @@ export class SenseVoiceRecognizer implements SpeechRecognizer {
 }
 
 /**
- * The tag LanguageCode gives the language SenseVoice heard, from how it names
- * it, such as "ja" for "<|ja|>" (SENSEVOICE_NAMES); null for a name
- * of no one language, or for none, which sherpa-onnx gives when it heard no
- * speech.
+ * The language SenseVoice heard, from how it names it, such as "<|ja|>"
+ * (SENSEVOICE_NAMES); null for a name of no one language, or for none, which
+ * sherpa-onnx gives when it heard no speech.
  * @throws RangeError for anything else, which is not where SenseVoice names the language.
  */
-export function languageOf(lang: string): string | null {
+export function languageOf(lang: string): LanguageCode | null {
   if (lang === '') return null;
-  const tag = SENSEVOICE_NAMES.get(lang);
-  if (tag === undefined) throw new RangeError(`SenseVoice gave ${JSON.stringify(lang)} as the language it heard, which is none of the names of its vocabulary`);
-  return tag;
+  const language = SENSEVOICE_NAMES.get(lang);
+  if (language === undefined) throw new RangeError(`SenseVoice gave ${JSON.stringify(lang)} as the language it heard, which is none of the names of its vocabulary`);
+  return language;
 }

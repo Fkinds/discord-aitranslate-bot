@@ -14,9 +14,15 @@ const KO = LanguageCode.of('ko');
 const JA_KO = TranslationLanguages.of(JA, KO);
 const SPEECH = SpeechAudio.fromPcm(new Uint8Array([1, 2, 3, 4]));
 
-/** What Whisper heard: a second of speech in one stretch, or none when nothing was written. */
+/** What Whisper heard, in the language of the tag `language`: a second of speech in one stretch, or none when nothing was written. */
 function heardAs(text: string, language: string | null): Heard {
-  return { text, language, speechMs: text === '' ? 0 : 1_000, stretches: text === '' ? 0 : 1, discarded: 0 };
+  return {
+    text,
+    language: language === null ? null : LanguageCode.of(language),
+    speechMs: text === '' ? 0 : 1_000,
+    stretches: text === '' ? 0 : 1,
+    discarded: 0,
+  };
 }
 
 /** Hears what it is told to, or fails with what it is told to, recording the languages it was to tell it among. */
@@ -75,7 +81,6 @@ describe('LocalTranslator', () => {
 
   it.each([
     ['a language none of the commands offer', 'vi', 'vi'],
-    ['a code that is not a language tag', 'not a tag', null],
     ['no language', null, null],
   ])('tells the text translator the language Whisper heard, given %s', async (_, heard, from) => {
     recognizer.heard = heardAs('Xin chào', heard);
@@ -125,7 +130,7 @@ describe('LocalTranslator', () => {
 
     const translation = await translator.translate(SPEECH, JA_KO);
 
-    expect(translation.spokenLanguage).toBe(KO);
+    expect(translation.spokenLanguage).toEqual(KO);
     expect(translation.translations).toEqual([{ language: JA, text: '고마워 in ja' }]);
     expect(textTranslator.requests).toEqual([{ from: 'ko', into: ['ja'] }]);
   });
@@ -135,7 +140,7 @@ describe('LocalTranslator', () => {
 
     const translation = await translator.translate(SPEECH, JA_KO);
 
-    expect(translation.spokenLanguage).toBe(JA);
+    expect(translation.spokenLanguage).toEqual(JA);
     expect(textTranslator.requests).toEqual([{ from: 'ja', into: ['ko'] }]);
   });
 
