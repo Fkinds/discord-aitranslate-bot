@@ -5,11 +5,8 @@
 //   usecases        domain
 //   infrastructure  domain, usecases, npm packages, Node.js modules
 //   interfaces      domain, usecases, npm packages, Node.js modules
-//   main.ts,        everything (the entry points, which compose the layers)
-//   deploy-commands.ts,
-//   download-models.ts,
-//   evaluate-speech.ts,
-//   evaluate-translation.ts
+//   src/*.ts        everything: every file directly under src/, such as
+//                   main.ts, is an entry point, which composes the layers
 //
 // Nothing depends on the entry points.
 
@@ -49,7 +46,7 @@ module.exports = {
       comment: 'The entry points compose the layers; nothing imports them.',
       severity: 'error',
       from: {},
-      to: { path: '^src/(main|deploy-commands|download-models|evaluate-speech|evaluate-translation)\\.ts$' },
+      to: { path: '^src/[^/]+\\.ts$' },
     },
     {
       name: 'no-circular',

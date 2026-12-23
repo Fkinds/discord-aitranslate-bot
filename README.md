@@ -552,6 +552,7 @@ src/
 ├── main.ts              # Builds the bot and wires it to Discord
 ├── deploy-commands.ts   # Registers the slash commands
 ├── download-models.ts   # Downloads the speech models
+├── evaluate-fleurs.ts   # Takes sentences read out from FLEURS, for evaluate-speech.ts
 ├── evaluate-speech.ts   # Measures how well Whisper hears recorded utterances
 └── evaluate-translation.ts  # Has several models translate the same sentences, to judge blind
 
@@ -572,7 +573,7 @@ The code follows Clean Architecture. [dependency-cruiser](https://github.com/sve
 | `usecases` | `domain` |
 | `infrastructure` | `domain`, `usecases`, packages and Node.js |
 | `interfaces` | `domain`, `usecases`, packages and Node.js |
-| `main.ts`, `deploy-commands.ts`, `download-models.ts`, `evaluate-speech.ts`, `evaluate-translation.ts` | Everything; nothing depends on them |
+| Every file directly under `src/`, such as `main.ts`: the entry points | Everything; nothing depends on them |
 
 - The use cases give their outcomes as values, such as `started` or `alreadyRunning`; exceptions are for technical failures.
 - The translator, the voice connection and the publisher are ports, so the tests run the use cases with fakes.
