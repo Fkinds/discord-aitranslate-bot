@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { loadConfig } from '@anthropic-ai/sdk/lib/credentials';
-import type { LanguageCode } from '../../domain/language-code';
+import { LanguageCode } from '../../domain/language-code';
 import type { Logger } from '../../usecases/ports/logger';
 import { TranslationFailed } from '../../usecases/ports/translator';
 import { englishNameOf } from '../local/languages';
@@ -112,9 +112,10 @@ export type ClaudeCredentials =
  *
  * - `granted`: it can.
  * - `refused`: it cannot, and asking again will not change that: no
- *   credentials, wrong or expired ones, no permission, or no such model.
+ *   credentials, wrong or expired ones, no permission, no such model, a
+ *   credit balance too low, or a spend limit reached.
  * - `unreachable`: the API could not be asked, or could not answer now: a
- *   failed connection, a timeout, 429 or 5xx. It may pass.
+ *   failed connection, a timeout, any other 429, or 5xx. It may pass.
  */
 export type ClaudeAccess =
   | { readonly kind: 'granted' }
@@ -125,6 +126,10 @@ export type ClaudeAccess =
 export function accessFrom(error: unknown): ClaudeAccess {
   const reason = describe(error);
   if (error instanceof Anthropic.APIConnectionError) return { kind: 'unreachable', reason };
+  // A spend limit comes as a 429 too, but holds until the month or the contract it is set for ends.
+  if (error instanceof Anthropic.EnforcedSpendLimitReachedError || error instanceof Anthropic.ContractSpendLimitReachedError) {
+    return { kind: 'refused', reason };
+  }
   if (error instanceof Anthropic.APIError && error.status !== undefined && (error.status === 429 || error.status >= 500)) {
     return { kind: 'unreachable', reason };
   }
@@ -134,7 +139,12 @@ export function accessFrom(error: unknown): ClaudeAccess {
 export interface ClaudeOptions {
   /** Give up on an attempt after this long. */
   readonly timeoutMs: number;
-  /** Attempts after the first, for a connection failure, a timeout, 408, 409, 429 or 5xx. */
+  /**
+   * Attempts after the first, for a connection failure, a timeout, 408, 409,
+   * 429 or 5xx. The SDK tries a spend limit's 429 again too, unless the API
+   * says not to, though it holds (accessFrom): with no retry-after, such a
+   * try waits about a second, and fails as the first did.
+   */
   readonly maxRetries: number;
   /** Where the API is, for tests; the Anthropic API when unset. */
   readonly baseUrl?: string;
@@ -192,12 +202,14 @@ export class ClaudeTextTranslator implements TextTranslator {
   }
 
   /**
-   * Whether Claude can be called, by asking once, without trying again, for
-   * the model the translations use. Asking costs nothing.
+   * Whether Claude can be called, by asking it once, without trying again,
+   * to translate a word, as the translations do. It is billed as they are, a
+   * few hundred tokens, as a request that costs nothing does not show a
+   * credit balance too low. What Claude answers is not read.
    */
   async checkAccess(): Promise<ClaudeAccess> {
     try {
-      await this.client.models.retrieve(CLAUDE_MODEL, {}, { maxRetries: 0 });
+      await this.client.messages.create(requestFor('Hello', [LanguageCode.of('ja')]), { maxRetries: 0 });
       return { kind: 'granted' };
     } catch (error) {
       return accessFrom(error);
@@ -225,13 +237,21 @@ export class ClaudeTextTranslator implements TextTranslator {
 export const CREDENTIALS_HINT =
   'the credentials are wrong or have run out: sign in again with ant auth login, or check ANTHROPIC_API_KEY';
 
-/** What went wrong with a request, in a few words. */
+/**
+ * What went wrong with a request, in a few words. For an answer of the API:
+ * its status, its type and code, then what it said, as it said it, such as
+ * "Your credit balance is too low to access the Anthropic API": the API
+ * names a low credit balance by no type or code of its own, and its words
+ * may change, so they are passed on, not read.
+ */
 function describe(error: unknown): string {
   if (error instanceof Anthropic.APIConnectionTimeoutError) return 'the request timed out';
   if (error instanceof Anthropic.APIConnectionError) return 'could not connect to the API';
   if (error instanceof Anthropic.APIError) {
-    const status = `HTTP ${error.status}${error.type ? ` (${error.type})` : ''}`;
-    return error.status === 401 ? `${status}: ${CREDENTIALS_HINT}` : status;
+    const kinds = [error.type, error.errorCode].filter((kind) => !!kind);
+    const status = `HTTP ${error.status}${kinds.length > 0 ? ` (${kinds.join(', ')})` : ''}`;
+    const said = [error.apiMessage, error.status === 401 ? CREDENTIALS_HINT : null].filter((words) => !!words);
+    return said.length > 0 ? `${status}: ${said.join('; ')}` : status;
   }
   return error instanceof Error ? error.message : String(error);
 }

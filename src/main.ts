@@ -67,8 +67,9 @@ function credentialsForLog(credentials: Exclude<ClaudeCredentials, { kind: 'none
 
 /**
  * Fail unless Claude can be called: when there are no credentials, or the API
- * refuses them, the model, or access to it, which trying again will not
- * change. When the API cannot be asked now, warn, and go on: it may pass.
+ * refuses them, the model, or access to it, such as for a credit balance too
+ * low or a spend limit reached, which trying again will not change. When
+ * the API cannot be asked now, warn, and go on: it may pass.
  */
 export async function requireClaude(claude: ClaudeTextTranslator, logger: Logger): Promise<void> {
   const credentials = await claude.credentials();

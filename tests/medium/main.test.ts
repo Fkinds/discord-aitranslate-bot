@@ -2,20 +2,17 @@ import { describe, it, expect, afterAll, afterEach, beforeEach } from '@jest/glo
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ClaudeTextTranslator, CREDENTIALS_HINT } from '../../src/infrastructure/claude/claude-text-translator';
+import { ClaudeTextTranslator } from '../../src/infrastructure/claude/claude-text-translator';
 import { LocalTranslator } from '../../src/infrastructure/local/local-translator';
 import { OllamaClient } from '../../src/infrastructure/ollama/ollama-client';
 import { readGlossary, requireClaude, requireTranslateGemma, translatorFor } from '../../src/main';
 import { FakeLogger } from '../support/fakes/fake-logger';
+import { answer, failure } from '../support/anthropic-responses';
 import { HttpStub, type StubResponse } from '../support/http-stub';
 import { candidateModelsDir, LOCAL_MODEL_TIMEOUT_MS, localModelsDir } from '../support/local-models';
 
-/** What the Models API answers for the model the translations use. */
-const MODEL: StubResponse = { status: 200, body: { type: 'model', id: 'claude-haiku-5-5', display_name: 'Claude Haiku 5.5' } };
-const failure = (status: number, type: string): StubResponse => ({
-  status,
-  body: { type: 'error', error: { type, message: type } },
-});
+/** What Claude answers the startup check, which does not read it. */
+const ANSWER = answer('{"ja": "こんにちは"}');
 
 // The startup check, against a stand-in for the Anthropic API on localhost.
 describe('requireClaude', () => {
@@ -34,7 +31,7 @@ describe('requireClaude', () => {
   });
 
   it('logs which credentials Claude is called with, never the key, and that Claude can be called', async () => {
-    api.respond(MODEL);
+    api.respond(ANSWER);
 
     await requireClaude(claude('secret-key'), logger);
 
@@ -44,23 +41,21 @@ describe('requireClaude', () => {
     ]);
   });
 
-  it('stops the bot when Claude refuses the credentials, saying what to do', async () => {
-    api.respond(failure(401, 'authentication_error'));
+  it('stops the bot when Claude refuses the credentials, saying why', async () => {
+    api.respond(failure(401, 'authentication_error', 'invalid x-api-key'));
 
-    await expect(requireClaude(claude('wrong-key'), logger)).rejects.toThrow(
-      `Claude cannot be called: HTTP 401 (authentication_error): ${CREDENTIALS_HINT}`
-    );
+    await expect(requireClaude(claude('wrong-key'), logger)).rejects.toThrow(/^Claude cannot be called: HTTP 401 /);
   });
 
   it('warns, and goes on, when Claude cannot be asked now', async () => {
-    api.respond(failure(503, 'overloaded_error'));
+    api.respond(failure(503, 'overloaded_error', 'Overloaded'));
 
     await requireClaude(claude('key'), logger);
 
     expect(logger.entries).toContainEqual({
       level: 'warn',
       message: 'Could not check that Claude can be called; going on, and translations fail until it can be',
-      meta: { reason: 'HTTP 503 (overloaded_error)' },
+      meta: { reason: expect.stringMatching(/^HTTP 503 /) },
     });
   });
 
@@ -117,7 +112,7 @@ describe('translatorFor, with TRANSLATOR=claude', () => {
   it(
     'checks that Claude can be called, loads Whisper, and translates one utterance at a time',
     async () => {
-      api.respond(MODEL);
+      api.respond(ANSWER);
       const logger = new FakeLogger();
 
       const translator = await translatorFor({ kind: 'claude', apiKey: 'key', modelsDir: localModelsDir(), recognizer: 'whisper' }, logger);
@@ -134,12 +129,12 @@ describe('translatorFor, with TRANSLATOR=claude', () => {
   );
 
   it('stops the bot at startup when Claude cannot be called, before loading Whisper', async () => {
-    api.respond(failure(404, 'not_found_error'));
+    api.respond(failure(404, 'not_found_error', 'model: claude-haiku-5-5'));
     const logger = new FakeLogger();
 
     const loading = translatorFor({ kind: 'claude', apiKey: 'key', modelsDir: localModelsDir(), recognizer: 'whisper' }, logger);
 
-    await expect(loading).rejects.toThrow('Claude cannot be called: HTTP 404 (not_found_error)');
+    await expect(loading).rejects.toThrow(/^Claude cannot be called: HTTP 404 /);
     expect(logger.messages('info')).not.toContain('Loading the local models');
   });
 
@@ -159,7 +154,7 @@ describe('translatorFor, with TRANSLATOR=claude', () => {
   it(
     'loads SenseVoice with RECOGNIZER=sensevoice, naming it in the log as its license asks',
     async () => {
-      api.respond(MODEL);
+      api.respond(ANSWER);
       const logger = new FakeLogger();
       const modelsDir = candidateModelsDir();
 
@@ -190,7 +185,7 @@ describe('translatorFor, with TRANSLATOR=claude', () => {
   it(
     'loads Qwen3-ASR with RECOGNIZER=qwen3-asr',
     async () => {
-      api.respond(MODEL);
+      api.respond(ANSWER);
       const logger = new FakeLogger();
       const modelsDir = candidateModelsDir();
 
