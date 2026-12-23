@@ -1,3 +1,6 @@
+import { LanguageCode } from '../../domain/language-code';
+import { DomainError } from '../../domain/shared/domain-error';
+
 /** A recorded utterance, by its file, and when it started and ended. */
 export interface Recording {
   readonly file: string;
@@ -7,6 +10,7 @@ export interface Recording {
 
 /** A sentence that was read out, in the language it is in, such as "ja". */
 export interface Sentence {
+  /** The tag of the language, in the canonical form LanguageCode gives it, such as "ja" for "JA". */
   readonly language: string;
   readonly text: string;
   /** The WAVE file it was read out in, from a dataset, relative to the list; none when it was recorded. */
@@ -52,9 +56,12 @@ export function takesOf(recordings: readonly Recording[], gapMs: number): Record
  * The sentences in a list of them, one a line, its language and its text
  * separated by a tab: "ja\tちょっと待って", and, from a dataset, the WAVE
  * file it was read out in, after another tab. Blank lines and lines starting
- * with "#" are skipped.
+ * with "#" are skipped. The language is taken in the canonical form of its
+ * tag, as the language a recognizer heard is, so that "JA" is "ja" and "tl"
+ * is "fil".
  *
- * @throws RangeError for a line with no tab, or more than two.
+ * @throws RangeError for a line with no tab, or more than two, or with a
+ * language that LanguageCode does not take.
  */
 export function sentencesIn(list: string): Sentence[] {
   return list
@@ -64,6 +71,16 @@ export function sentencesIn(list: string): Sentence[] {
       const [language, text, audio, ...more] = line.split('\t').map((column) => column.trim());
       if (text === undefined) throw new RangeError(`Sentence ${index + 1} has no tab between its language and its text: ${line}`);
       if (more.length > 0) throw new RangeError(`Sentence ${index + 1} has more than three columns: ${line}`);
-      return { language: language!, text, ...(audio ? { audio } : {}) };
+      return { language: tagOf(language!, index), text, ...(audio ? { audio } : {}) };
     });
+}
+
+/** The tag of the language of the sentence at an index, in canonical form. */
+function tagOf(language: string, index: number): string {
+  try {
+    return LanguageCode.of(language).tag;
+  } catch (error) {
+    if (!(error instanceof DomainError)) throw error;
+    throw new RangeError(`Sentence ${index + 1}: ${error.message}`, { cause: error });
+  }
 }

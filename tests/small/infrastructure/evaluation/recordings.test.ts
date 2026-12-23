@@ -48,6 +48,14 @@ describe('sentencesIn', () => {
     ]);
   });
 
+  it('takes each language in the canonical form of its tag, as the language a recognizer heard is', () => {
+    expect(sentencesIn('JA\tはい\ntl\tOo\nzh-hant-tw\t好\n').map(({ language }) => language)).toEqual(['ja', 'fil', 'zh-Hant-TW']);
+  });
+
+  it('refuses a language that is not a language tag, saying which sentence', () => {
+    expect(() => sentencesIn('ja\tはい\n# comment\nja ko\t네')).toThrow(/^Sentence 2: LanguageCode must be a well-formed language tag/);
+  });
+
   it('refuses a line with no tab, saying which', () => {
     expect(() => sentencesIn('ja\tはい\nko 네')).toThrow('Sentence 2 has no tab between its language and its text: ko 네');
   });
